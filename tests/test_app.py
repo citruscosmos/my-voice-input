@@ -123,6 +123,19 @@ def test_microphone_is_reopened_and_default_change_is_followed(monkeypatch):
     assert len(a.audio()) == 1600 and (a.device, b.device) == ("内蔵マイク", "AU05 マイク")
 
 
+def test_microphones_are_tried_one_after_another_and_closed_before_exit(monkeypatch, capsys):
+    import sys, time
+    from contextlib import contextmanager
+    sd = FakeSound(); monkeypatch.setitem(sys.modules, "sounddevice", sd); get = sd.InputStream; log = []
+
+    @contextmanager
+    def slow(device, callback, **k):  # 閉じるのに時間がかかるマイク
+        with get(device, callback): log.append("開く"); yield; time.sleep(0.2); log.append("閉じる")
+    sd.InputStream = slow; monkeypatch.setattr(app.time, "sleep", lambda s, f=time.sleep: f(min(s, 0.2)))
+    app.show_microphones()
+    assert log == ["開く", "閉じる"] * 2 and capsys.readouterr().out.count("声が届いている") == 2
+
+
 def test_named_microphone_and_errors(monkeypatch):
     import sys
     sd = FakeSound(); monkeypatch.setitem(sys.modules, "sounddevice", sd)

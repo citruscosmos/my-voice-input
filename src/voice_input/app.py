@@ -30,7 +30,7 @@ DEFAULT_CONFIG = """\
 key = "f9"
 # 録音の始めと終わりに音を鳴らす（Windows）。
 sound = true
-# 貼り付けに使うキー。Linux の端末では "shift+insert" にする。
+# 貼り付けに使うキー。Linux の端末では "ctrl+shift+v" にする。
 paste = "ctrl+v"
 # 声の近さのしきい値。他人の声が入るなら上げ、自分の声が捨てられるなら下げる。
 threshold = 0.60
@@ -111,21 +111,30 @@ class Recorder:
     開いたままにすると、マイクの休止や抜き差し、既定のマイクの変更のあと、音が届かなくなる。
     """
 
+    _device = threading.Lock()  # 前の録音が閉じ終わってから、次を開く。音の仕組みはプロセスに 1 つなので共有する
+
     def __init__(self, microphone: str = "", on_ready=lambda: None):
         self.microphone, self.on_ready = microphone, on_ready
         self._now: Recording | None = None
-        self._device = threading.Lock()  # 前の録音が閉じ終わってから、次を開く
+        self._thread: threading.Thread | None = None
 
     def start(self) -> Recording:
         rec = self._now = Recording()
         # キーの見張りを止めないよう、開くのは別のスレッドで行う
-        threading.Thread(target=self._capture, args=(rec,), daemon=True).start()
+        self._thread = threading.Thread(target=self._capture, args=(rec,), daemon=True)
+        self._thread.start()
         return rec
 
     def stop(self) -> None:
         now, self._now = self._now, None
         if now:
             now.done.set()
+
+    def close(self) -> None:
+        """録音を終え、マイクを閉じ終わるまで待つ。閉じる途中でプログラムを終えると、止まることがある。"""
+        self.stop()
+        if self._thread:
+            self._thread.join(5)
 
     def _capture(self, rec: Recording) -> None:
         import sounddevice as sd
@@ -267,7 +276,7 @@ def enroll(cfg: dict) -> None:
             if not clip.ready.wait(5) or clip.error:
                 sys.exit(clip.error or "マイクから音が届いていません。「voice-input mics」で確かめてください。")
             input("  読み終わったら Enter ")
-            rec.stop()
+            rec.close()
             why = clip_problem(clip.audio())
             if not why:
                 break
@@ -288,7 +297,7 @@ def show_microphones() -> None:
         clip = rec.start()
         clip.ready.wait(3)
         time.sleep(3)
-        rec.stop()
+        rec.close()
         level = loudness(clip.audio())
         result = clip.error or ("音が届かない" if not len(clip.audio()) else f"{level:.0f} dB  " + (
             "声が届いている" if level > -45 else "小さい" if level > -55 else "ほぼ無音"))

@@ -102,3 +102,12 @@ def test_several_short_phrases_are_judged_together():
     x = np.concatenate([voice(0.6), quiet(0.6), voice(0.6)])
     assert Utterance(Fake([0.5, 0.5, 0.7])).finish(x).text == "<1>"
     assert Utterance(Fake([0.5, 0.5, 0.5])).finish(x).reason == "登録した声と違う"
+    e = Fake([0.2, 0.5, 0.7])  # 1 つずつでは決まらなくても、まとめて本人と分かれば全部使う
+    assert Utterance(e).finish(x).text == "<1>" and e.seen[0] > 1.5 * RATE
+
+
+def test_tiny_voice_follows_the_other_person_before_it():
+    x = np.concatenate([voice(5), quiet(0.8), voice(3), quiet(0.6), voice(0.3)])
+    assert Utterance(Fake([0.8, 0.2, 0.45])).finish(x).text == "<1>"
+    x = np.concatenate([voice(5), quiet(0.8), voice(0.3)])  # 自分の声のあとなら残す
+    assert Utterance(Fake([0.8, 0.45])).finish(x).text == "<1><2>"

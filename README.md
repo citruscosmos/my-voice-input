@@ -29,7 +29,7 @@ AU05 がなくても、PC につないだ普通のマイクとキーボードで
 | 📚 **専門用語に強くできる** | `GitHub=ギットハブ` のように登録すると、その表記で入る。[会話履歴からエージェントに集めてもらう](#会話履歴からエージェントに用語を集めてもらう)こともできる |
 | ⌨️ **どのアプリでも** | AI エージェント、エディター、ブラウザーなど、貼り付けができる場所に入る |
 
-> 🚧 **試作版です。** Windows 11 の PC 1 台と 1 人の声で使いながら直しています。Linux（X11）は部品ごとの試験まで、macOS は未対応です。
+> 🚧 **試作版です。** Windows 11 の PC 1 台と 1 人の声で使いながら直しています。Linux は Ubuntu 22.04・24.04（X11）の仮想の画面とマイクで通しの動作を確かめたところまでで、実物のマイクでは未確認です。macOS は未対応です。
 
 ## 🧰 必要なもの
 
@@ -206,14 +206,21 @@ uv tool install --force git+https://github.com/citruscosmos/my-voice-input
 ## 🐧 Linux（X11）
 
 ```bash
-sudo apt install build-essential xclip libportaudio2
+sudo apt install build-essential python3-dev xclip libportaudio2
 uv tool install git+https://github.com/citruscosmos/my-voice-input
 voice-input install
 voice-input enroll
 voice-input
 ```
 
-端末に入れるときは、設定の `paste` を `"shift+insert"` にします。自動の起動は未対応で、Wayland では動きません。長く押す使い方は途中で切れるおそれがあるので（未確認）、短く押す使い方をすすめます。
+使うのは X11 の画面だけです。Ubuntu 22.04・24.04 の標準は Wayland なので、ログイン画面の歯車で「Ubuntu on Xorg」を選んでください。自動の起動と、録音の始めと終わりの音は未対応です。
+
+**端末に文字を入れるとき** は、設定（`~/.voice-input/config.toml`）の 2 行を変えます。
+
+```toml
+key = "pause"            # F9 のままだと、端末に余計な文字が入る。Pause キーがなければ "ctrl_r"（右 Ctrl）
+paste = "ctrl+shift+v"   # 端末の貼り付け。ふつうのアプリでは "ctrl+v"
+```
 
 ## 🔐 声の扱いについて
 
@@ -229,7 +236,7 @@ voice-input
 
 ## 🔬 仕組みと正確さ
 
-1. 声の近さを調べ、登録した声と違えば捨てる（ERes2NetV2）。
+1. 声の近さを調べ、登録した声と違えば捨てる（ERes2NetV2）。話の間ごとに調べるので、自分が話したあとに入った、ほかの人の声も除く。
 2. 日本語の音声認識で文字にする（Haas-ja v1.5）。話している間に、息継ぎまでの部分を先に処理して待ちを短くする。
 3. 登録した用語の表記に直し、貼り付ける。
 

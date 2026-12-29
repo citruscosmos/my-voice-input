@@ -13,6 +13,7 @@ GATE_SECONDS = 4  # 声の判定に使う長さ。長くしても待ち時間が
 SEGMENT_SECONDS = 4  # 話の途中で先に処理する区切りの、最短の長さ
 LONGEST_SECONDS = 15  # 間がなくても、ここまでに区切る
 PAUSE_SECONDS = 0.4
+TOO_SHORT = 0.5  # 声がこの秒数に満たないと、近さでは判定できない
 # 短い声は、本人でも近さが低く出る。一部が本人と分かった録音で、短い区切りのしきい値を下げる幅（声の秒数、幅）
 SHORT_MARGIN = ((0.6, 1.0, 1.5, 2.0, 3.0), (0.25, 0.17, 0.10, 0.05, 0.0))
 
@@ -93,6 +94,7 @@ class Utterance:
 
     def __init__(self, engine: Engine):
         self.engine, self.pos, self.parts = engine, 0, []  # parts は（文字、声の近さ）
+        self.after_other = False  # 直前の声が、ほかの人のものだったか
 
     def feed(self, x: np.ndarray) -> bool:
         """x は録音の最初から今まで。区切りを 1 つ処理したら True。"""
@@ -122,13 +124,21 @@ class Utterance:
         本人と他人の声が続けて入ることがあるので、間で分けて 1 つずつ判定する。
         """
         found, best = [], 0.0
-        for a, b in phrases(piece):
+        spans = phrases(piece)
+        for a, b in spans:
             sim = self.engine.similarity(piece[a:b])
             best = max(best, sim)
-            if sim >= self.engine.threshold - np.interp(voiced_seconds(clearest(piece[a:b])), *SHORT_MARGIN):
+            seconds = voiced_seconds(clearest(piece[a:b]))
+            # ほかの人の声に続く、判定できないほど短い声は、その人の続きとみなす
+            margin = 0.0 if self.after_other and seconds < TOO_SHORT else np.interp(seconds, *SHORT_MARGIN)
+            self.after_other = sim < self.engine.threshold - margin
+            if not self.after_other:
                 found.append((a, b))
-        if len(found) > 1 and best < self.engine.threshold:  # 短い声だけのときは、まとめて判定する
-            best = max(best, self.engine.similarity(np.concatenate([piece[a:b] for a, b in found])))
+        # まだ本人と確かめられず、短い声ばかりで決め手がないときは、まとめて判定する
+        if len(spans) > 1 and max([best, *(s for _, s in self.parts)]) < self.engine.threshold:
+            whole = self.engine.similarity(np.concatenate([piece[a:b] for a, b in spans]))
+            if whole >= self.engine.threshold:
+                found, best, self.after_other = spans, whole, False
         return found, best
 
     def finish(self, x: np.ndarray) -> Result:
