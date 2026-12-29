@@ -42,7 +42,7 @@ You can also have an AI agent build the vocabulary from your past conversations.
 
 ```text
 Find speech-to-text errors in my conversation history and turn them into vocabulary for my dictation app.
-- Read the .jsonl files under ~/.claude/projects/ (if you are another agent, find your own history). Look only at messages I typed or dictated, not your replies, tool results or pasted material (but do include pasted output of the dictation app). In Claude Code history, "user" lines also hold tool results and automatic text: where origin.kind exists, use only "human". Messages sent while you were working are in "attachment" lines of type "queued_command"; count each message once.
+- Read the .jsonl files under ~/.claude/projects/ (if you are another agent, find your own history). Look only at messages I typed or dictated, not your replies, tool results or pasted material (but do include pasted output of the dictation app). In Claude Code history, "user" lines also hold tool results and automatic text: where origin.kind exists, use only "human". Messages sent while you were working are in "attachment" lines of type "queued_command" (again, only "human"); count each message once.
 - Also read ~/.voice-input/words.txt, and skip what is already there.
 - Write one term per line as "written form=reading,reading". Readings are the katakana reading and the wrong text that actually appeared, e.g. systemd=システムディー,システムd
 - Only product names, technical terms and proper nouns. Never use an everyday word, or the correct form of another term, as a reading. Never output passwords or keys.
