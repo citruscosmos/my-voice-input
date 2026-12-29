@@ -19,7 +19,7 @@ I talk to AI agents through an [Ulanzi Vibe Key AU05](https://www.ulanzi.com/en-
 - 📚 **Custom vocabulary.** Register how a term is read and how it should be written.
 - ⌨️ **Any app** that accepts paste.
 
-> 🚧 Prototype, developed on one Windows 11 PC with one voice. On Linux (X11) only the parts have been tested. macOS is not supported. Messages and settings are in Japanese.
+> 🚧 Prototype, developed on one Windows 11 PC with one voice. On Linux (X11) it has been tested end to end on Ubuntu 22.04 and 24.04 with a virtual display and microphone, not with a real microphone. macOS is not supported. Messages and settings are in Japanese.
 
 ## 🚀 Install (Windows 10 / 11)
 
