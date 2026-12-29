@@ -4,6 +4,7 @@
 """
 import hashlib
 import io
+import shutil
 import socket
 import sys
 import urllib.request
@@ -13,6 +14,7 @@ from pathlib import Path
 from .app import HOME, load_config
 
 COMMIT = "e8764a8b01a3db66b1260eb43b424c3a3536828a"  # third-intelligence/Haas-ASR（Apache 2.0）
+CODE_SHA = "89bdc1429b6ef0d0ff3aade5000e5b8e5dfd3bad2091a4df3d59412a1e589893"  # 使うファイルの名前と中身をまとめた SHA-256
 FILES = [  # 置き場所、huggingface.co での場所、SHA-256
     ("haas-ja-v1.5-onnx/config.json", "third-intelligence/Haas-ja-v1.5-ONNX/resolve/c456bae7792f550169e40c6141ce311f112795c7/Haas-ja-v1.5-int8/config.json",
      "e3ccbbed7eb0e69088bfe80bf33a5daa1784875af8fda99095614c22bcd5c7b9"),
@@ -55,6 +57,37 @@ def digest(path: Path) -> str:
     return h.hexdigest()
 
 
+def code_digest(files: dict[str, bytes]) -> str:
+    h = hashlib.sha256()
+    for name in sorted(files):
+        h.update(f"{name}\0{hashlib.sha256(files[name]).hexdigest()}\n".encode())
+    return h.hexdigest()
+
+
+def wanted(name: str) -> bool:
+    return name == "LICENSE" or (name.startswith(("ondevice/common/", "ondevice/onnx/")) and name.endswith(".py"))
+
+
+def install_code(target: Path) -> None:
+    """認識コードを取得する。中身を確かめてから置く。正しいものがすでにあれば何もしない。"""
+    have = {p.relative_to(target).as_posix(): p.read_bytes() for p in target.rglob("*") if p.is_file()}
+    if code_digest({k: v for k, v in have.items() if wanted(k)}) == CODE_SHA:
+        return
+    with urllib.request.urlopen(f"https://codeload.github.com/third-intelligence/Haas-ASR/zip/{COMMIT}", timeout=60) as r:
+        z = zipfile.ZipFile(io.BytesIO(r.read()))
+    files = {i.filename.split("/", 1)[1]: z.read(i) for i in z.infolist() if not i.is_dir()}
+    files = {k: v for k, v in files.items() if wanted(k)}
+    if code_digest(files) != CODE_SHA:
+        sys.exit("認識コードの中身が想定と違うため、置きませんでした。")
+    new = target.with_name(target.name + ".new")  # 途中で止まっても、半端なものを使わない
+    shutil.rmtree(new, ignore_errors=True)
+    for name, data in files.items():
+        (new / name).parent.mkdir(parents=True, exist_ok=True)
+        (new / name).write_bytes(data)
+    shutil.rmtree(target, ignore_errors=True)
+    new.replace(target)
+
+
 def fetch(url: str, path: Path) -> None:
     part = path.with_name(path.name + ".part")
     for _ in range(20):
@@ -89,14 +122,6 @@ def main() -> None:
         if digest(path) != sha:
             path.unlink()
             sys.exit(f"{name} の中身が想定と違うため消しました。もう一度実行してください。")
-    if not (HOME / "haas-asr" / "ondevice").is_dir():
-        with urllib.request.urlopen(f"https://codeload.github.com/third-intelligence/Haas-ASR/zip/{COMMIT}", timeout=60) as r:
-            z = zipfile.ZipFile(io.BytesIO(r.read()))
-        for i in z.infolist():
-            rel = i.filename.split("/", 1)[1]
-            if rel == "LICENSE" or (rel.startswith(("ondevice/common/", "ondevice/onnx/")) and rel.endswith(".py")):
-                p = HOME / "haas-asr" / rel
-                p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_bytes(z.read(i))
+    install_code(HOME / "haas-asr")
     print(f"導入が終わりました: {HOME}\n次に「voice-input enroll」で声を登録してください。")
 

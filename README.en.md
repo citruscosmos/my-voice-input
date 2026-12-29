@@ -1,17 +1,26 @@
-# Dictation that types only your voice
+# 🎙️ my-voice-input — dictation that types only your voice
 
 [日本語](README.md) | English
 
 Press a key and speak **Japanese**: only the voice you enrolled is turned into text and pasted into the app you are using. It is built to work while a video is playing or someone nearby is talking.
 
-- **Nothing leaves your PC.** Audio and text are processed locally. The network is used only to install and update.
-- **No GPU needed.** It runs on the CPU.
-- **Custom vocabulary.** Register how a term is read and how it should be written.
-- **Any app** that accepts paste.
+> 🗣️📺👥 → 🎙️ → 🗣️  Everything else stays out.
 
-> Prototype, developed on one Windows 11 PC with one voice. On Linux (X11) only the parts have been tested. macOS is not supported. Messages and settings are in Japanese.
+## 💡 Why
 
-## Install (Windows 10 / 11)
+I talk to AI agents through an [Ulanzi Vibe Key AU05](https://www.ulanzi.com/en-jp/products/au05-vibe-key-ai-voice-input-keypad-i018), a small keypad with a microphone and a voice key. It is handy, but its microphone picks up sound from every direction, so videos and people nearby ended up in my text. I wanted to keep the device and type only my own voice. Any other microphone and keyboard work too. This is a personal project, not affiliated with Ulanzi.
+
+## ✨ Features
+
+- 🙋 **Only your voice.** Speech that does not match the enrolled voice is dropped.
+- 🔒 **Nothing leaves your PC.** Audio and text are processed locally. The network is used only to install and update.
+- 💻 **No GPU needed.** It runs on the CPU.
+- 📚 **Custom vocabulary.** Register how a term is read and how it should be written.
+- ⌨️ **Any app** that accepts paste.
+
+> 🚧 Prototype, developed on one Windows 11 PC with one voice. On Linux (X11) only the parts have been tested. macOS is not supported. Messages and settings are in Japanese.
+
+## 🚀 Install (Windows 10 / 11)
 
 You need a microphone and about 2 GB of free space. Reopen PowerShell after each block.
 
@@ -32,7 +41,7 @@ voice-input autostart on   # optional: start at login
 voice-input-tray           # start now, in the notification area
 ```
 
-## Use
+## 🎤 Use
 
 Click where the text should go, then use **F9**. A short press starts recording and the next press stops it; a long press records while held. Speak after the beep. The tray icon is blue while loading, gray when ready, red while recording and yellow while transcribing. Right-click it to edit the vocabulary or settings, or to quit.
 
@@ -53,7 +62,7 @@ The app itself sends nothing out, but **whatever the agent reads is sent to that
 
 Settings, vocabulary, voice features and models are in `C:\Users\<you>\.voice-input`. `voice-input mics` shows which microphone hears you, and `voice-input keys` shows key names for the `key` setting.
 
-## Update and uninstall
+## 🔄 Update and uninstall
 
 Quit from the tray icon first.
 
@@ -68,10 +77,12 @@ uv tool uninstall voice-input
 
 Delete the `.voice-input` folder as well to remove the settings, voice features and models.
 
-## Privacy
+## 🔐 Privacy
 
 Recordings stay in memory, and neither audio nor spoken text is logged. Enrollment stores numeric voice features in `voice.npz`; treat it as personal data, and get consent before enrolling someone else. The voice check is **not** suitable for authentication. Text passes through the clipboard, so Windows clipboard history may keep it.
 
-## Accuracy, development, license
+## 📄 Accuracy, development, license
 
 See [docs/accuracy.md](docs/accuracy.md) (Japanese) for measurements. Run `uv sync` and `uv run pytest` to test. The code is [MIT](LICENSE); models and libraries keep their own licenses ([THIRD_PARTY.md](THIRD_PARTY.md)).
+
+Report bugs and ideas as [issues](https://github.com/citruscosmos/my-voice-input/issues), without recordings or `voice.npz`. Pull requests are limited to collaborators. For security problems, see [SECURITY.md](SECURITY.md).

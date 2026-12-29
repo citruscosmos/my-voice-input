@@ -231,7 +231,7 @@ def paste(text: str, keys: str) -> None:
 
 
 def load_config() -> dict:
-    HOME.mkdir(exist_ok=True)
+    HOME.mkdir(mode=0o700, exist_ok=True)  # 声の特徴を、ほかの利用者から読めないようにする（Linux）
     for name, text in (("config.toml", DEFAULT_CONFIG), ("words.txt", DEFAULT_WORDS)):
         if not (HOME / name).exists():
             (HOME / name).write_text(text, encoding="utf-8")
@@ -351,8 +351,9 @@ class Service:
                 self.say(f"  （{why}。{seconds:.1f} 秒の声、{level}、声の近さ {r.similarity:.2f}、マイク: {rec.device}）")
                 self.on_nothing(f"{why}（{seconds:.1f} 秒の声、声の近さ {r.similarity:.2f}）")
             else:
-                paste(r.text, self.cfg["paste"])
-                self.say(f"[{seconds:.1f} 秒の声、待ち {wait:.1f} 秒、声の近さ {r.similarity:.2f}]", r.text)
+                text = " ".join(r.text.split())  # 改行を送ると、端末ではそのまま実行されてしまう
+                paste(text, self.cfg["paste"])
+                self.say(f"[{seconds:.1f} 秒の声、待ち {wait:.1f} 秒、声の近さ {r.similarity:.2f}]", text)
         except Exception as e:  # 1 回の失敗で止めない
             self.say(f"  失敗しました: {type(e).__name__}: {e}")
             self.on_nothing(f"失敗しました: {type(e).__name__}: {e}")
