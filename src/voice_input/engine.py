@@ -114,7 +114,10 @@ class Utterance:
 
 class Engine:
     def __init__(self, models: Path, threads: int = 4, threshold: float = 0.60):
+        import onnxruntime
         import sherpa_onnx
+
+        onnxruntime.disable_telemetry_events()  # 環境変数（__init__.py）と合わせて、利用情報の送信を止める
         from ondevice.onnx.run import OnnxTranscriber
 
         from .words import install
@@ -144,6 +147,8 @@ class Engine:
         if len(clips) < 2:
             raise ValueError("声の登録には録音が 2 本以上必要です")
         e = np.stack([self._embed(c) for c in clips])
+        if not np.isfinite(e).all():
+            raise ValueError("短すぎて声の特徴を取り出せない録音があります")
         rest = [np.mean(np.delete(e, i, 0), 0) for i in range(len(e))]
         self.voice = e.mean(0) / np.linalg.norm(e.mean(0))
         self.focus = self.asr.voiceprint(np.concatenate(clips)[: 20 * RATE])

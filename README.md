@@ -12,7 +12,7 @@
 
 作者は、AI エージェントへの入力に [Ulanzi Vibe Key AU05](https://www.ulanzi.com/en-jp/products/au05-vibe-key-ai-voice-input-keypad-i018) を使っています。マイクと音声キーが 1 つになった、小さな入力デバイスです。
 
-手元のキーを押してすぐ話せるのは便利です。ただ、全方向の音を拾うマイクなので、流している動画の音や、近くの人の声まで文字に混じってしまいます。「**このデバイスのまま、自分の声だけを入れたい**」と思って作ったのが、このアプリです。
+手元のキーを押してすぐ話せるのは便利です。ただ、全方向の音を拾うマイクなので、流している動画の音や、近くの人の声まで文字に混じってしまいます。「**このデバイスのまま、自分の声だけを入れたい**」と思って作ったのが、このアプリです（個人の開発で、Ulanzi とは関係ありません）。
 
 AU05 がなくても、PC につないだ普通のマイクとキーボードで使えます。AU05 での設定は[こちら](#ulanzi-vibe-key-au05-で使う)。
 
@@ -20,8 +20,8 @@ AU05 がなくても、PC につないだ普通のマイクとキーボードで
 
 | | |
 |---|---|
-| 🙋 **自分の声だけ** | 登録した声と違えば、文字にしない |
-| 🔒 **外に送らない** | 声も文字も PC の中だけで処理する。インターネットを使うのは、インストールと更新のときだけ |
+| 🙋 **自分の声だけ** | 登録した声と違えば、文字にしない（[限界](docs/accuracy.md#声の判定)） |
+| 🔒 **外に送らない** | 声も文字も PC の中だけで処理する。インターネットを使うのは、インストールと更新のときだけ。使っている onnxruntime の利用情報の送信も止めてある |
 | 💻 **GPU は不要** | CPU だけで動く。16 秒ほど話しても、待ちは 1 秒ほど（[測定](docs/accuracy.md)） |
 | 📚 **専門用語に強くできる** | `GitHub=ギットハブ` のように登録すると、その表記で入る。[会話履歴からエージェントに集めてもらう](#会話履歴からエージェントに用語を集めてもらう)こともできる |
 | ⌨️ **どのアプリでも** | AI エージェント、エディター、ブラウザーなど、貼り付けができる場所に入る |
@@ -50,7 +50,7 @@ uv tool install git+https://github.com/citruscosmos/my-voice-input
 uv tool update-shell
 ```
 
-**3.** もう一度 PowerShell を開き直し、モデルの取得と声の登録をします。登録は静かな場所で、画面に出る 6 つの文を読むだけです。
+**3.** もう一度 PowerShell を開き直し、モデルの取得と声の登録をします。登録は静かな場所で、画面に出る 6 つの文を読むだけです。マイクが 2 つ以上あるときは、先に `voice-input mics` で、使うマイクに声が届いているかを確かめてください。
 
 ```powershell
 voice-input install
@@ -159,7 +159,7 @@ systemd=システムディー,システムd
 1. 受信機を PC につなぎ、`voice-input mics` で AU05 のマイクの名前を調べて、その一部を `microphone` に書きます。Windows の既定のマイクが AU05 なら、空のままで構いません。
 2. 録音は F9 でできます。AU05 の音声キーで録音したいときは、`voice-input keys` を実行してキーを押し、出た名前を `key` に書きます。
 
-音声キーでの録音は、まだ確かめていません。名前が出ないときは F9 を使ってください。このアプリは個人が作ったもので、Ulanzi とは関係ありません。
+音声キーでの録音は、まだ確かめていません。名前が出ないときは F9 を使ってください。
 
 ## 🩹 うまくいかないとき
 
@@ -177,11 +177,12 @@ systemd=システムディー,システムd
 
 ```powershell
 # 更新（声の登録・設定・用語はそのまま）
-uv tool upgrade voice-input
+uv tool upgrade my-voice-input
+voice-input install   # 変わったものだけを取得する
 
 # アンインストール
 voice-input autostart off
-uv tool uninstall voice-input
+uv tool uninstall my-voice-input
 ```
 
 設定・声の特徴・モデルも消すなら、`C:\Users\<ユーザー名>\.voice-input` フォルダを削除します。
@@ -190,7 +191,7 @@ uv tool uninstall voice-input
 
 ```powershell
 Get-Process voice-input* -ErrorAction SilentlyContinue | Stop-Process -Force
-Remove-Item -Recurse -Force "$env:APPDATA\uv\tools\voice-input"
+Remove-Item -Recurse -Force "$env:APPDATA\uv\tools\my-voice-input"
 uv tool install --force git+https://github.com/citruscosmos/my-voice-input
 ```
 
@@ -204,7 +205,7 @@ voice-input enroll
 voice-input
 ```
 
-端末に入れるときは、設定の `paste` を `"shift+insert"` にします。自動の起動は未対応で、Wayland では動きません。
+端末に入れるときは、設定の `paste` を `"shift+insert"` にします。自動の起動は未対応で、Wayland では動きません。長く押す使い方は途中で切れるおそれがあるので（未確認）、短く押す使い方をすすめます。
 
 ## 🔐 声の扱いについて
 
@@ -212,6 +213,9 @@ voice-input
 - 登録で保存するのは、声の特徴を表す数値（`voice.npz`）です。声から作った個人の情報なので、人に渡さないでください。
 - ほかの人の声を登録するときは、本人の同意を得てください。
 - 声の判定は、**本人確認やロックの解除には使えません**。似た声や録音を通すことがあります。
+- 録音キーを見つけるため、キーの入力をすべて受け取りますが、録音キーかどうかを比べるだけで、保存も送信もしません。
+- `log.txt` には、時刻、声の長さと大きさ、声の近さ、マイクの名前だけが残ります。
+- 貼り付けのあと、コピーしてあった文字は元に戻します。**画像やファイルなど、文字以外のコピーは消えます**。
 - 録音のキーは、使っているアプリにもそのまま届きます。F9 に別の働きがあるアプリでは、`key` を変えてください。
 - 入力した文字は、一時的にクリップボードを通ります。Windows のクリップボードの履歴や同期をオンにしていると、そこに残ることがあります。
 

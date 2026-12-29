@@ -27,6 +27,8 @@ Haas-ja-v1.5 が内蔵する話者モデル [ReDimNet2](https://github.com/Palab
 | cffi | MIT-0 |
 | packaging | Apache-2.0 または BSD-2-Clause |
 | pynput, pystray | LGPL-3.0 |
+| python-xlib（Linux のみ） | LGPL-2.1 以降 |
+| evdev（Linux のみ） | BSD-3-Clause |
 
 pynput と pystray（LGPL-3.0）は、変更せず、別のライブラリとして読み込んで使っています。1 つの実行ファイルにまとめて配布する場合は、LGPL の条件（ライセンス文の添付、ライブラリを差し替えられることなど）を満たす必要があります。
 pynput and pystray are used unmodified as separate libraries. If you bundle everything into a single executable, you must meet the LGPL terms (license text, replaceable library, etc.).

@@ -64,7 +64,7 @@ def open_file(path: Path) -> None:
 
 
 def main() -> None:
-    HOME.mkdir(mode=0o700, exist_ok=True)
+    HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
     if sys.stdout is None:  # 画面のない実行ファイルでは、表示の先がない
         sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
     import pystray
