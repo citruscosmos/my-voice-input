@@ -1,5 +1,6 @@
 Claude Code=クロードコード
-GitHub=ギットハブ
+GitHub=ギットハブ,キッドハブ,きっとハブ
+README=リードミー
 Codex=コーデックス
 OpenCode=オープンコード
 Whisper=ウィスパー
