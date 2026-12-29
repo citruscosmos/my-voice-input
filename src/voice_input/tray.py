@@ -1,0 +1,106 @@
+"""画面なしで常駐し、通知領域のアイコンで状態を示す。灰: 待機、赤: 録音中、黄: 文字にしている。"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from .app import HOME, Service, load_config, only_one
+
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+NAME = "VoiceInput"
+COLORS = {"loading": "#4a90d9", "ready": "#8a8a8a", "recording": "#e02020", "working": "#e0b020"}
+LABELS = {"loading": "準備中", "ready": "待機中", "recording": "録音中", "working": "文字にしています"}
+
+
+def tray_program() -> Path:
+    """常駐用の実行ファイル（voice-input と同じ場所に入る）。"""
+    exe = Path(sys.argv[0]).resolve().with_name("voice-input-tray.exe")
+    if not exe.exists():
+        sys.exit("README の手順（uv tool install）でインストールしてから、もう一度実行してください。")
+    return exe
+
+
+def set_autostart(on: bool) -> None:
+    if sys.platform != "win32":
+        sys.exit("自動の起動は、今は Windows だけに対応しています。")
+    import winreg
+
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+        if on:
+            winreg.SetValueEx(k, NAME, 0, winreg.REG_SZ, f'"{tray_program()}"')
+        else:
+            try:
+                winreg.DeleteValue(k, NAME)
+            except FileNotFoundError:
+                pass
+
+
+def log(info: str, text: str = "") -> None:
+    """動作の記録。話した内容（text）は残さない。"""
+    path = HOME / "log.txt"
+    if path.exists() and path.stat().st_size > 200_000:
+        path.replace(HOME / "log-old.txt")
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {info.strip()}\n")
+
+
+def picture(color: str):
+    from PIL import Image, ImageDraw
+
+    im = Image.new("RGBA", (64, 64))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((22, 6, 42, 38), 10, fill=color)
+    d.arc((14, 18, 50, 50), 0, 180, fill=color, width=5)
+    d.line((32, 50, 32, 60), fill=color, width=5)
+    return im
+
+
+def open_file(path: Path) -> None:
+    os.startfile(path) if sys.platform == "win32" else subprocess.Popen(["xdg-open", str(path)])
+
+
+def main() -> None:
+    HOME.mkdir(exist_ok=True)
+    if sys.stdout is None:  # 画面のない実行ファイルでは、表示の先がない
+        sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
+    import pystray
+
+    try:
+        lock = only_one()
+    except SystemExit as e:
+        log(str(e))
+        raise
+    icons = {k: picture(c) for k, c in COLORS.items()}
+
+    def state(name: str) -> None:
+        icon.icon, icon.title = icons[name], f"音声入力: {LABELS[name]}"
+
+    def work(icon) -> None:
+        icon.visible = True
+        try:
+            service = Service(load_config(), log, state, lambda why: icon.notify(why, "文字を入力しませんでした"))
+        except (Exception, SystemExit) as e:
+            log(f"始められませんでした: {e}")
+            icon.notify(str(e), "音声入力を始められませんでした")
+            time.sleep(10)
+            icon.stop()
+            return
+        state("ready")
+        log("準備ができました")
+        while True:
+            service.step()
+
+    item = pystray.MenuItem
+    icon = pystray.Icon(NAME, icons["loading"], "音声入力: 準備中", pystray.Menu(
+        item("用語を編集", lambda: open_file(HOME / "words.txt")),
+        item("設定を編集（起動し直すと反映）", lambda: open_file(HOME / "config.toml")),
+        item("記録を見る", lambda: open_file(HOME / "log.txt")),
+        item("終了", lambda: icon.stop()),
+    ))
+    icon.run(setup=lambda i: threading.Thread(target=work, args=(i,), daemon=True).start())
+    lock.close()
+    os._exit(0)  # 録音とキーの見張りを残さず終える

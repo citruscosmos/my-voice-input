@@ -1,0 +1,28 @@
+[project]
+name = "voice-input"
+version = "0.3.0"
+description = "登録した人の声だけを、手元の CPU で文字にする音声入力 / Local, CPU-only Japanese dictation that types only your voice"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "numpy", "onnxruntime==1.32.0", "sherpa-onnx", "sounddevice", "pynput", "pyperclip",
+  "pystray", "pillow",
+]
+
+[project.urls]
+Repository = "https://github.com/citruscosmos/my-voice-input"
+
+[project.scripts]
+voice-input = "voice_input.app:main"
+
+[project.gui-scripts]
+voice-input-tray = "voice_input.tray:main"
+
+[dependency-groups]
+dev = ["pytest", "scipy", "soundfile"]
+
+[build-system]
+requires = ["uv_build>=0.8,<1"]
+build-backend = "uv_build"

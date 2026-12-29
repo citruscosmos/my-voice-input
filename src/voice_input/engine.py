@@ -1,0 +1,184 @@
+"""音声 → 文字。登録した人の声でなければ何も返さない。すべて CPU で動き、外部に送信しない。"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+RATE = 16000
+MIN_SECONDS = 0.4  # これより短い音は押し間違いとみなす
+GATE_SECONDS = 4  # 声の判定に使う長さ。長くしても待ち時間が延びるだけ
+SEGMENT_SECONDS = 4  # 話の途中で先に処理する区切りの、最短の長さ
+LONGEST_SECONDS = 15  # 間がなくても、ここまでに区切る
+PAUSE_SECONDS = 0.4
+SEGMENT_MARGIN = 0.15  # 一部が本人と分かった発話で、残りの区切りに認めるしきい値の幅
+
+
+@dataclass
+class Result:
+    text: str
+    similarity: float
+    reason: str = ""  # 空なら採用。それ以外は捨てた理由
+
+
+def loudness(x: np.ndarray) -> float:
+    """声の大きさ（dBFS）。20 ミリ秒ごとの音量の上位 1 割。"""
+    f = x[: len(x) // 320 * 320].reshape(-1, 320)
+    return float(20 * np.log10(np.quantile(np.sqrt((f**2).mean(1)), 0.9) + 1e-9)) if len(f) else -180.0
+
+
+def levels(x: np.ndarray) -> np.ndarray:
+    """20 ミリ秒ごとの音量（二乗平均）。"""
+    return (x[: len(x) // 320 * 320].reshape(-1, 320) ** 2).mean(1)
+
+
+def clearest(x: np.ndarray, seconds: float = GATE_SECONDS) -> np.ndarray:
+    """いちばん声の大きい、続いた seconds 秒。"""
+    n = int(seconds * RATE) // 320
+    v = levels(x)
+    if len(v) <= n:
+        return x
+    c = np.concatenate([[0.0], np.cumsum(v)])
+    i = int(np.argmax(c[n:] - c[:-n])) * 320
+    return x[i : i + n * 320]
+
+
+def find_cut(x: np.ndarray) -> int | None:
+    """話の途中の音から、先に処理してよい区切りの位置を返す。まだなければ None。"""
+    v, first, w = levels(x), int(SEGMENT_SECONDS * 50), int(PAUSE_SECONDS * 50)
+    if len(v) < first + w:
+        return None
+    c = np.concatenate([[0.0], np.cumsum(v)])
+    quiet = (c[w:] - c[:-w]) / w  # 位置 i から PAUSE_SECONDS の平均
+    pauses = np.flatnonzero(quiet[first:] < np.quantile(v, 0.9) * 10**-2.0)  # 声より 20 dB 以上小さい
+    if len(pauses):
+        return (first + int(pauses[0]) + w // 2) * 320
+    if len(v) >= LONGEST_SECONDS * 50:
+        return (first + int(np.argmin(quiet[first:])) + w // 2) * 320
+    return None
+
+
+# 文がまだ続く形（「流れ」「注意で」「しながら」など）。間があくと、認識はここにも「。」を付ける
+_CONTINUES = re.compile(r"(て|で|に|を|が|は|も|と|の|へ|や|し|れ|り|き|え|け|せ|ば|たら|なら|ながら|けど|ども|から|ので)。$")
+
+
+def join(parts: list[str]) -> str:
+    """区切って書き起こした文字をつなぐ。文の途中で区切ったために付いた「。」は「、」に直す。"""
+    parts = [p for p in parts if p]
+    return "".join(_CONTINUES.sub(r"\1、", p) for p in parts[:-1]) + "".join(parts[-1:])
+
+
+class Utterance:
+    """1 回の発話。feed で録音の途中から先に処理を進め、finish で残りを処理して結果を返す。"""
+
+    def __init__(self, engine: Engine):
+        self.engine, self.pos, self.parts = engine, 0, []  # parts は（文字、声の近さ）
+
+    def feed(self, x: np.ndarray) -> bool:
+        """x は録音の最初から今まで。区切りを 1 つ処理したら True。"""
+        cut = find_cut(x[self.pos :])
+        if cut is None:
+            return False
+        self._part(x, self.pos + cut)
+        return True
+
+    def _part(self, x: np.ndarray, end: int) -> None:
+        piece = x[self.pos : end]
+        self.pos = end
+        if len(piece) < MIN_SECONDS * RATE or loudness(piece) < -55:
+            return
+        # 短い最後の区切りだけでは判定が不安定なので、直前の音も足して判定する
+        near = piece if len(piece) >= 2 * RATE else x[max(0, end - GATE_SECONDS * RATE) : end]
+        sim = self.engine.similarity(near)
+        if sim >= self.engine.threshold - SEGMENT_MARGIN:
+            self.parts.append((self.engine.write(piece), sim))
+        else:
+            self.parts.append(("", sim))
+
+    def finish(self, x: np.ndarray) -> Result:
+        if len(x) < MIN_SECONDS * RATE:
+            return Result("", 0.0, "短すぎる")
+        while self.feed(x):
+            pass
+        self._part(x, len(x))
+        if not self.parts:
+            return Result("", 0.0, "音が小さすぎる")
+        best = max(s for _, s in self.parts)
+        if best < self.engine.threshold:
+            return Result("", best, "登録した声と違う")
+        text = join([t for t, _ in self.parts])
+        return Result(text, best, "" if text else "言葉が聞き取れない")
+
+
+class Engine:
+    def __init__(self, models: Path, threads: int = 4, threshold: float = 0.60):
+        import sherpa_onnx
+        from ondevice.onnx.run import OnnxTranscriber
+
+        from .words import install
+
+        install()
+        self.threshold = threshold
+        self.asr = OnnxTranscriber(models / "haas-ja-v1.5-onnx", provider="cpu", threads=threads)
+        self.spk = sherpa_onnx.SpeakerEmbeddingExtractor(
+            sherpa_onnx.SpeakerEmbeddingExtractorConfig(
+                model=str(models / "speaker-onnx" / "3dspeaker_speech_eres2netv2_sv_zh-cn_16k-common.onnx"),
+                num_threads=threads,
+            )
+        )
+        self.voice: np.ndarray | None = None  # 判定用（録音ごとのベクトルの平均）
+        self.focus: np.ndarray | None = None  # Haas に渡す声の特徴
+        self.vocabulary = None
+
+    def _embed(self, x: np.ndarray) -> np.ndarray:
+        s = self.spk.create_stream()
+        s.accept_waveform(RATE, x)
+        s.input_finished()
+        v = np.array(self.spk.compute(s), dtype=np.float32)
+        return v / np.linalg.norm(v)
+
+    def enroll(self, clips: list[np.ndarray]) -> list[float]:
+        """録音から声を登録し、録音ごとの「残り全部との近さ」を返す（低いものは録り直しの目安）。"""
+        if len(clips) < 2:
+            raise ValueError("声の登録には録音が 2 本以上必要です")
+        e = np.stack([self._embed(c) for c in clips])
+        rest = [np.mean(np.delete(e, i, 0), 0) for i in range(len(e))]
+        self.voice = e.mean(0) / np.linalg.norm(e.mean(0))
+        self.focus = self.asr.voiceprint(np.concatenate(clips)[: 20 * RATE])
+        return [float(v @ r / np.linalg.norm(r)) for v, r in zip(e, rest)]
+
+    def save(self, path: Path) -> None:
+        np.savez(path, voice=self.voice, focus=self.focus)
+
+    def load(self, path: Path) -> None:
+        with np.load(path) as d:
+            self.voice, self.focus = d["voice"], d["focus"]
+
+    def set_words(self, lines: list[str]) -> None:
+        """1 行に「表記=読み,読み」。空行と # で始まる行は無視する。"""
+        from ondevice.onnx.boosting import Vocabulary
+
+        lines = [s.strip() for s in lines if s.strip() and not s.strip().startswith("#")]
+        self.vocabulary = Vocabulary.parse(lines) if lines else None
+
+    def similarity(self, x: np.ndarray) -> float:
+        return float(self.voice @ self._embed(clearest(x)))
+
+    def write(self, x: np.ndarray) -> str:
+        return self.asr.transcribe(x, mode="intended", speaker=self.focus, vocabulary=self.vocabulary)
+
+    def warm_up(self) -> None:
+        """最初の 1 回だけ遅くなるのを避ける。"""
+        x = np.random.default_rng(0).normal(0, 0.01, 5 * RATE).astype(np.float32)
+        self.similarity(x)
+        self.write(x)
+
+    def begin(self) -> Utterance:
+        if self.voice is None:
+            raise RuntimeError("声が登録されていません")
+        return Utterance(self)
+
+    def transcribe(self, x: np.ndarray) -> Result:
+        return self.begin().finish(np.ascontiguousarray(x, dtype=np.float32))

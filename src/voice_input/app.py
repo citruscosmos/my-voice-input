@@ -1,0 +1,406 @@
+"""キーで録音し、登録した人の声なら文字にして、入力中のアプリに貼り付ける。
+
+  voice-input install          モデルを取得する（最初に 1 回）
+  voice-input enroll           声を登録する（最初に 1 回）
+  voice-input mics             どのマイクに声が届いているかを調べる
+  voice-input keys             押したキーの名前を表示する（音声キーを調べる）
+  voice-input                  この画面で音声入力を始める
+  voice-input autostart on     ログイン時に、画面なしで自動で起動する（off でやめる。Windows）
+  voice-input-tray             画面なしで常駐する
+"""
+from __future__ import annotations
+
+import os
+import queue
+import socket
+import sys
+import threading
+import time
+import tomllib
+from pathlib import Path
+
+import numpy as np
+
+from .engine import RATE, Engine, loudness
+
+HOME = Path(os.environ.get("VOICE_INPUT_HOME") or Path.home() / ".voice-input")
+DEFAULT_CONFIG = """\
+# 録音のキー。名前は「voice-input keys」で調べる。
+# 短く押すと録音を始め、もう一度押すと終わる。長く押すと、押している間だけ録音する。
+key = "f9"
+# 録音の始めと終わりに音を鳴らす（Windows）。
+sound = true
+# 貼り付けに使うキー。Linux の端末では "shift+insert" にする。
+paste = "ctrl+v"
+# 声の近さのしきい値。他人の声が入るなら上げ、自分の声が捨てられるなら下げる。
+threshold = 0.60
+# 使うマイク（名前の一部）。空なら OS の既定のマイク。
+microphone = ""
+threads = 4
+"""
+HOLD_SECONDS = 0.4  # これより長く押したら「押している間だけ」とみなす
+MAX_SECONDS = 300
+BUILTIN_WORDS = Path(__file__).with_name("words-default.txt").read_text(encoding="utf-8")
+DEFAULT_WORDS = """\
+# 自分の用語。1 行に 1 語、「表記=読み,読み」。保存すると次の録音から反映される。
+# 直らない語は、実際に出た間違った文字（例: システムd）も読みに足す。普通に使う言葉は足さない。
+# よくある開発の用語は最初から入っている（アプリの voice_input/words-default.txt）。
+"""
+ENROLL_TEXTS = [
+    "今日は朝から天気がよかったので、少し遠くの公園まで歩いてみました。",
+    "この作業が終わったら、結果をまとめて報告してください。",
+    "新しい機能を追加する前に、今のテストが全部通ることを確かめます。",
+    "すみません、さっきの説明をもう一度、最初からお願いできますか。",
+    "来週の火曜日の午後三時から、一時間ほど打ち合わせをしましょう。",
+    "ファイルの名前を変えて、別のフォルダに保存しておいてください。",
+]
+
+
+def key_name(key) -> str:
+    """pynput のキーを設定ファイルに書ける名前にする。名前のないキーは番号（vk:123）。"""
+    name = getattr(key, "name", None)
+    if name:
+        return name
+    char = getattr(key, "char", None)
+    if char and char.isprintable():
+        return char.lower()
+    return f"vk:{getattr(key, 'vk', None)}"
+
+
+class Recording:
+    """1 回ぶんの録音。録音中でも audio() でそこまでの音を取り出せる。"""
+
+    def __init__(self):
+        self._parts: list[np.ndarray] = []
+        self.ready = threading.Event()  # 音が届き始めた（または開けなかった）
+        self.done = threading.Event()
+        self.device = ""
+        self.error = ""
+
+    def add(self, x: np.ndarray) -> None:
+        self._parts.append(x)
+
+    def audio(self) -> np.ndarray:
+        parts = list(self._parts)
+        return np.concatenate(parts) if parts else np.zeros(0, "float32")
+
+
+def microphones() -> list[tuple[int, str, bool]]:
+    """使えるマイクの（番号、名前、既定か）。同じマイクが別の方式で重なって出るので、既定の方式だけにする。"""
+    import sounddevice as sd
+
+    default = sd.query_devices(kind="input")
+    return [
+        (d["index"], d["name"], d["index"] == default["index"])
+        for d in sd.query_devices()
+        if d["max_input_channels"] > 0 and d["hostapi"] == default["hostapi"]
+    ]
+
+
+def choose_microphone(name: str) -> tuple[int, str]:
+    found = [(i, n) for i, n, default in microphones() if (name.lower() in n.lower() if name else default)]
+    if not found:
+        raise RuntimeError(f"マイクが見つかりません: {name or '既定のマイク'}")
+    return found[0]
+
+
+class Recorder:
+    """録音のたびにマイクを開き、終わったら閉じる。
+
+    開いたままにすると、マイクの休止や抜き差し、既定のマイクの変更のあと、音が届かなくなる。
+    """
+
+    def __init__(self, microphone: str = "", on_ready=lambda: None):
+        self.microphone, self.on_ready = microphone, on_ready
+        self._now: Recording | None = None
+        self._device = threading.Lock()  # 前の録音が閉じ終わってから、次を開く
+
+    def start(self) -> Recording:
+        rec = self._now = Recording()
+        # キーの見張りを止めないよう、開くのは別のスレッドで行う
+        threading.Thread(target=self._capture, args=(rec,), daemon=True).start()
+        return rec
+
+    def stop(self) -> None:
+        now, self._now = self._now, None
+        if now:
+            now.done.set()
+
+    def _capture(self, rec: Recording) -> None:
+        import sounddevice as sd
+
+        def callback(data, *_):
+            if rec.done.is_set():
+                return
+            rec.add(data[:, 0].copy())
+            if not rec.ready.is_set():
+                rec.ready.set()
+                self.on_ready()
+
+        with self._device:
+            try:
+                sd._terminate()  # つなぎ直したマイクや、変わった既定のマイクを見つけるため、一覧を取り直す
+                sd._initialize()
+                index, rec.device = choose_microphone(self.microphone)
+                with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", device=index, callback=callback):
+                    rec.done.wait()
+            except Exception as e:
+                rec.error = f"マイクを開けません: {e}"
+                rec.ready.set()
+
+
+class Trigger:
+    """キーの上げ下げを録音の開始・終了に変える。
+
+    短く押す: 開始し、もう一度押すと終了。長く押す: 押している間だけ録音。押し続けたときの連打は無視する。
+    """
+
+    def __init__(self, key: str, recorder, on_start, on_stop=lambda: None, clock=time.monotonic):
+        self.key, self.recorder, self.clock = key, recorder, clock
+        self.on_start, self.on_stop = on_start, on_stop
+        self.down = self.recording = False
+        self.since = 0.0
+
+    def press(self, key) -> None:
+        if key_name(key) != self.key or self.down:
+            return
+        self.down = True
+        if self.recording:
+            self.stop()
+        else:
+            self.recording, self.since = True, self.clock()
+            self.on_start(self.recorder.start())
+
+    def release(self, key) -> None:
+        if key_name(key) != self.key or not self.down:
+            return
+        self.down = False
+        if self.recording and self.clock() - self.since >= HOLD_SECONDS:
+            self.stop()
+
+    def stop(self) -> None:
+        self.recording = False
+        self.on_stop()  # 先に知らせる。あとにすると、結果が出たあとの「待機中」を上書きしうる
+        self.recorder.stop()
+
+
+def process(engine: Engine, rec: Recording, on_limit=lambda: None):
+    """録音しながら先に処理を進め、録音が終わったら結果と、終わってからの待ち時間を返す。"""
+    utt = engine.begin()
+    while not rec.done.wait(0.1):
+        audio = rec.audio()
+        utt.feed(audio)
+        if len(audio) > MAX_SECONDS * RATE:  # 止め忘れ
+            on_limit()
+    released = time.perf_counter()
+    audio = rec.audio()
+    result = utt.finish(audio)
+    return result, len(audio) / RATE, time.perf_counter() - released
+
+
+def merge_words(*texts: str) -> list[str]:
+    """用語の一覧を合わせる。同じ表記の読みは 1 行にまとめる。"""
+    words: dict[str, list[str]] = {}
+    for line in "\n".join(texts).splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            name, _, readings = line.partition("=")
+            have = words.setdefault(name.strip(), [])
+            have += [r.strip() for r in readings.split(",") if r.strip() and r.strip() not in have]
+    return [f"{k}={','.join(v)}" if v else k for k, v in words.items()]
+
+
+def paste(text: str, keys: str) -> None:
+    """クリップボード経由で貼り付け、元の文字を戻す。"""
+    import pyperclip
+    from pynput.keyboard import Controller, Key
+
+    try:
+        old = pyperclip.paste()
+    except pyperclip.PyperclipException:
+        old = ""
+    pyperclip.copy(text)
+    k, parts = Controller(), [getattr(Key, p, p) for p in keys.split("+")]
+    time.sleep(0.05)
+    for p in parts:
+        k.press(p)
+    for p in reversed(parts):
+        k.release(p)
+    time.sleep(0.3)  # 貼り付け先が読み終わるのを待つ
+    pyperclip.copy(old)
+
+
+def load_config() -> dict:
+    HOME.mkdir(exist_ok=True)
+    for name, text in (("config.toml", DEFAULT_CONFIG), ("words.txt", DEFAULT_WORDS)):
+        if not (HOME / name).exists():
+            (HOME / name).write_text(text, encoding="utf-8")
+    return tomllib.loads(DEFAULT_CONFIG) | tomllib.loads((HOME / "config.toml").read_text(encoding="utf-8-sig"))
+
+
+def make_engine(cfg: dict) -> Engine:
+    if not (HOME / "models").is_dir():
+        sys.exit(f"モデルがありません: {HOME / 'models'}。先に「voice-input install」を実行してください。")
+    sys.path.insert(0, str(HOME / "haas-asr"))
+    print("モデルを読み込んでいます…", flush=True)
+    return Engine(HOME / "models", threads=cfg["threads"], threshold=cfg["threshold"])
+
+
+def enroll(cfg: dict) -> None:
+    engine, rec, clips = make_engine(cfg), Recorder(cfg["microphone"]), []
+    print("ほかの人の声や動画の音がない状態で、文を 1 つずつ読んでください。録音は保存しません。")
+    for i, text in enumerate(ENROLL_TEXTS, 1):
+        input(f"\n[{i}/{len(ENROLL_TEXTS)}] {text}\n  Enter で録音を始めます ")
+        clip = rec.start()
+        if not clip.ready.wait(5) or clip.error:
+            sys.exit(clip.error or "マイクから音が届いていません。「voice-input mics」で確かめてください。")
+        input("  読み終わったら Enter ")
+        rec.stop()
+        clips.append(clip.audio())
+    scores = engine.enroll(clips)
+    engine.save(HOME / "voice.npz")
+    print("\n登録しました。録音ごとの声の近さ:", " ".join(f"{s:.2f}" for s in scores))
+    if min(scores) < cfg["threshold"]:
+        print(f"しきい値 {cfg['threshold']:.2f} を下回る録音があります。静かな場所での登録し直しをすすめます。")
+
+
+def show_microphones() -> None:
+    """マイクごとに 3 秒ずつ録り、声が届いているかを示す。録音は保存しない。"""
+    print("マイクを 1 つずつ 3 秒ためします。最後まで、声を出し続けてください（例: 数を数える）。", flush=True)
+    for _, name, default in microphones():
+        rec = Recorder(name)
+        clip = rec.start()
+        clip.ready.wait(3)
+        time.sleep(3)
+        rec.stop()
+        level = loudness(clip.audio())
+        result = clip.error or ("音が届かない" if not len(clip.audio()) else f"{level:.0f} dB  " + (
+            "声が届いている" if level > -45 else "小さい" if level > -55 else "ほぼ無音"))
+        print(f"  {name}{'（既定）' if default else ''}: {result}", flush=True)
+    print('使うマイクを決めるには、設定の microphone にその名前の一部を書きます（例: microphone = "AU05"）。')
+
+
+def show_keys() -> None:
+    from pynput import keyboard
+
+    print("調べたいキーを押してください（Esc で終了）。")
+    with keyboard.Listener(on_press=lambda k: print(" ", key_name(k), flush=True) or key_name(k) != "esc") as li:
+        li.join()
+
+
+class Service:
+    """音声入力の本体。画面つき（run）と常駐（tray）の両方から使う。"""
+
+    def __init__(self, cfg: dict, say, on_state=lambda state: None, on_nothing=lambda why: None):
+        from pynput import keyboard
+
+        self.cfg, self.say, self.on_state, self.on_nothing = cfg, say, on_state, on_nothing
+        if not (HOME / "voice.npz").exists():
+            sys.exit("声が登録されていません。先に「voice-input enroll」を実行してください。")
+        self.engine = make_engine(cfg)
+        self.engine.load(HOME / "voice.npz")
+        self.words_time = None
+        self.reload_words()
+        self.engine.warm_up()
+        self.jobs: queue.Queue = queue.Queue()
+        self.trigger = Trigger(cfg["key"], Recorder(cfg["microphone"], self._capturing), self.jobs.put, self._stopped)
+        keyboard.Listener(on_press=self.trigger.press, on_release=self.trigger.release).start()
+
+    def _capturing(self) -> None:
+        """実際に音が届き始めたら知らせる（ここから話してよい）。"""
+        if self.trigger.recording:
+            self.on_state("recording")
+            self._beep(880)
+
+    def _stopped(self) -> None:
+        self.on_state("working")
+        self._beep(600)
+
+    def reload_words(self) -> None:
+        """用語の一覧が保存し直されていたら読み込む。書き方に誤りがあれば、前の一覧を使い続ける。"""
+        path = HOME / "words.txt"
+        now = path.stat().st_mtime if path.exists() else 0
+        if now == self.words_time:
+            return
+        self.words_time = now
+        try:
+            self.engine.set_words(merge_words(BUILTIN_WORDS, path.read_text(encoding="utf-8-sig") if now else ""))
+        except ValueError as e:
+            self.say(f"words.txt に誤りがあります: {e}")
+            if self.engine.vocabulary is None:
+                self.engine.set_words(merge_words(BUILTIN_WORDS))
+
+    def _beep(self, hz: int) -> None:
+        if self.cfg["sound"] and sys.platform == "win32":
+            import winsound
+
+            threading.Thread(target=winsound.Beep, args=(hz, 60), daemon=True).start()
+
+    def step(self) -> None:
+        """録音が始まるのを短く待ち、始まったら 1 回ぶんを処理する。"""
+        try:
+            rec = self.jobs.get(timeout=0.5)  # Windows で Ctrl+C を受け取るため、短く待つ
+        except queue.Empty:
+            return
+        try:
+            self.reload_words()
+            r, seconds, wait = process(self.engine, rec, self.trigger.stop)
+            if r.reason:
+                why = rec.error or ("マイクから音が届いていません" if seconds == 0 else r.reason)
+                level = f"{loudness(rec.audio()):.0f} dB" if seconds else "音なし"
+                self.say(f"  （{why}。{seconds:.1f} 秒の声、{level}、声の近さ {r.similarity:.2f}、マイク: {rec.device}）")
+                self.on_nothing(f"{why}（{seconds:.1f} 秒の声、声の近さ {r.similarity:.2f}）")
+            else:
+                paste(r.text, self.cfg["paste"])
+                self.say(f"[{seconds:.1f} 秒の声、待ち {wait:.1f} 秒、声の近さ {r.similarity:.2f}]", r.text)
+        except Exception as e:  # 1 回の失敗で止めない
+            self.say(f"  失敗しました: {type(e).__name__}: {e}")
+            self.on_nothing(f"失敗しました: {type(e).__name__}: {e}")
+        finally:
+            self.on_state("recording" if self.trigger.recording else "ready")
+
+
+def only_one() -> socket.socket:
+    """二重に起動して、同じ文字が 2 回入るのを防ぐ。"""
+    s = socket.socket()
+    try:
+        s.bind(("127.0.0.1", 18156))
+    except OSError:
+        sys.exit("音声入力はすでに動いています（常駐しているときは、通知領域のアイコンから終了できます）。")
+    return s
+
+
+def run(cfg: dict) -> None:
+    lock = only_one()
+    service = Service(cfg, lambda info, text="": print(f"  {text}  {info}" if text else info, flush=True))
+    print(f"準備ができました。{cfg['key']} を短く押すと開始、もう一度押すと停止です。")
+    print("長く押すと、押している間だけ録音します（終了は Ctrl+C）。", flush=True)
+    with lock:
+        while True:
+            service.step()
+
+
+def main() -> None:
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "run"
+    try:
+        if cmd == "install":
+            from .install import main as install
+
+            install()
+        elif cmd == "autostart" and sys.argv[2:] in (["on"], ["off"]):
+            from .tray import set_autostart
+
+            set_autostart(sys.argv[2] == "on")
+            print("ログイン時に自動で起動します。" if sys.argv[2] == "on" else "自動の起動をやめました。")
+        elif cmd == "mics":
+            show_microphones()
+        elif cmd == "keys":
+            show_keys()
+        elif cmd in ("run", "enroll"):
+            {"run": run, "enroll": enroll}[cmd](load_config())
+        elif cmd in ("help", "-h", "--help"):
+            print(__doc__)
+        else:
+            sys.exit(__doc__)
+    except KeyboardInterrupt:
+        print("\n終了しました。")

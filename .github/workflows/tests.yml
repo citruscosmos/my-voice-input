@@ -1,0 +1,42 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run pytest -q
+      - name: README の方法でインストールし、起動できる
+        shell: bash
+        run: |
+          uv tool install .
+          export PATH="$(uv tool dir --bin):$PATH"
+          voice-input help 2>&1 | grep autostart
+      - name: 自動起動の登録と解除（Windows）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PATH = "$(uv tool dir --bin);$env:PATH"
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          voice-input autostart on
+          $exe = (Get-ItemProperty $key).VoiceInput.Trim('"')
+          if (-not (Test-Path $exe)) { throw "登録した実行ファイルがない: $exe" }
+          voice-input autostart off
+          if ((Get-ItemProperty $key).VoiceInput) { throw '登録が残っている' }
