@@ -1,7 +1,7 @@
 """話の途中での区切りと、本人・他人が混ざるときの扱い。モデルは使わない。"""
 import numpy as np
 
-from voice_input.engine import RATE, Utterance, clearest, find_cut
+from voice_input.engine import RATE, Utterance, clearest, find_cut, voiced_seconds
 
 rng = np.random.default_rng(0)
 voice = lambda s: rng.normal(0, 0.1, int(s * RATE)).astype("float32")
@@ -42,12 +42,35 @@ def talk(sims):
 
 def test_every_sample_is_used_once_and_most_is_done_before_release():
     r, e, ahead, n = talk([0.8] * 3)
-    assert r.text == "<1><2><3>" and sum(e.seen) == n and ahead == 2
+    assert r.text == "<1><2><3>" and n - 2 * RATE < sum(e.seen) <= n and ahead == 2  # 間のほかは捨てない
 
 
 def test_other_person_in_the_middle_is_dropped():
-    r, *_ = talk([0.8, 0.2, 0.5])
+    r, *_ = talk([0.8, 0.2, 0.7])
     assert r.text == "<1><2>" and r.similarity == 0.8
+
+
+def test_long_part_needs_the_full_threshold_after_the_speaker_is_known():
+    r, *_ = talk([0.8, 0.55, 0.8])
+    assert r.text == "<1><2>"
+
+
+def tail(sim, seconds):
+    """本人の声、間、短い最後の区切り。最後の区切りの判定に使われた音の長さも返す。"""
+    x = np.concatenate([voice(5), quiet(0.8), voice(seconds)])
+    e = Fake([0.8, sim]); used = []; get = e.similarity
+    e.similarity = lambda p: used.append(len(p) / RATE) or get(p)
+    return Utterance(e).finish(x).text, used[-1]
+
+
+def test_short_tail_is_judged_alone_with_a_margin():
+    text, used = tail(0.45, 0.8)
+    assert text == "<1><2>" and used < 1.5  # 短い声は本人でも低く出る。直前の本人の声は混ぜない
+    assert tail(0.3, 0.8)[0] == "<1>" and tail(0.45, 1.9)[0] == "<1>"
+
+
+def test_voiced_seconds_ignores_silence():
+    assert 0.9 <= voiced_seconds(np.concatenate([quiet(1), voice(1), quiet(1)])) <= 1.1
 
 
 def test_all_other_people_is_rejected():
@@ -59,3 +82,23 @@ def test_period_in_the_middle_of_a_sentence_is_fixed():
     from voice_input.engine import join
     assert join(["大きな電流が流れ。", "充電器に。", "", "保護が働きます。", "次です。"]) == "大きな電流が流れ、充電器に、保護が働きます。次です。"
     assert join(["電圧が残ります。", "注意で。"]) == "電圧が残ります。注意で。"
+
+
+def test_other_voice_right_after_mine_is_removed_from_the_same_part():
+    x = np.concatenate([voice(3), quiet(0.6), voice(1)])  # 4 秒たまる前なので、1 つの区切りになる
+    e = Fake([0.8, 0.2]); r = Utterance(e).finish(x)
+    assert r.text == "<1>" and abs(e.seen[0] - 3 * RATE) < 0.3 * RATE
+
+
+def test_other_voice_between_mine_is_silenced():
+    x = np.concatenate([voice(1.2), quiet(0.5), voice(1), quiet(0.5), voice(1.2)])
+    e = Fake([0.8, 0.2, 0.8]); e.write = lambda p: e.seen.append(p) or "x"
+    assert Utterance(e).finish(x).text == "x"
+    mid = e.seen[0][int(1.95 * RATE) : int(2.45 * RATE)]
+    assert not mid.any() and e.seen[0][: RATE].any() and e.seen[0][-RATE:].any()
+
+
+def test_several_short_phrases_are_judged_together():
+    x = np.concatenate([voice(0.6), quiet(0.6), voice(0.6)])
+    assert Utterance(Fake([0.5, 0.5, 0.7])).finish(x).text == "<1>"
+    assert Utterance(Fake([0.5, 0.5, 0.5])).finish(x).reason == "登録した声と違う"

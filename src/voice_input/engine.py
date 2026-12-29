@@ -13,7 +13,8 @@ GATE_SECONDS = 4  # 声の判定に使う長さ。長くしても待ち時間が
 SEGMENT_SECONDS = 4  # 話の途中で先に処理する区切りの、最短の長さ
 LONGEST_SECONDS = 15  # 間がなくても、ここまでに区切る
 PAUSE_SECONDS = 0.4
-SEGMENT_MARGIN = 0.15  # 一部が本人と分かった発話で、残りの区切りに認めるしきい値の幅
+# 短い声は、本人でも近さが低く出る。一部が本人と分かった録音で、短い区切りのしきい値を下げる幅（声の秒数、幅）
+SHORT_MARGIN = ((0.6, 1.0, 1.5, 2.0, 3.0), (0.25, 0.17, 0.10, 0.05, 0.0))
 
 
 @dataclass
@@ -43,6 +44,23 @@ def clearest(x: np.ndarray, seconds: float = GATE_SECONDS) -> np.ndarray:
     c = np.concatenate([[0.0], np.cumsum(v)])
     i = int(np.argmax(c[n:] - c[:-n])) * 320
     return x[i : i + n * 320]
+
+
+def voiced_seconds(x: np.ndarray) -> float:
+    """声の出ている長さ（大きい所から 20 dB 以内）。"""
+    v = levels(x)
+    return float((v > np.quantile(v, 0.9) * 10**-2.0).sum() * 0.02) if len(v) else 0.0
+
+
+def phrases(x: np.ndarray) -> list[tuple[int, int]]:
+    """間（PAUSE_SECONDS 以上）で分けた、声のある範囲。前後に 0.1 秒の余裕を付ける。"""
+    v = levels(x)
+    loud = np.flatnonzero(v > np.quantile(v, 0.9) * 10**-2.0) if len(v) else np.zeros(0, int)
+    if not len(loud):
+        return []
+    gaps = np.flatnonzero(np.diff(loud) > PAUSE_SECONDS * 50)
+    first, last = loud[np.r_[0, gaps + 1]], loud[np.r_[gaps, len(loud) - 1]]
+    return [(max(0, int(a) - 5) * 320, min(len(x), (int(b) + 6) * 320)) for a, b in zip(first, last)]
 
 
 def find_cut(x: np.ndarray) -> int | None:
@@ -89,13 +107,29 @@ class Utterance:
         self.pos = end
         if len(piece) < MIN_SECONDS * RATE or loudness(piece) < -55:
             return
-        # 短い最後の区切りだけでは判定が不安定なので、直前の音も足して判定する
-        near = piece if len(piece) >= 2 * RATE else x[max(0, end - GATE_SECONDS * RATE) : end]
-        sim = self.engine.similarity(near)
-        if sim >= self.engine.threshold - SEGMENT_MARGIN:
-            self.parts.append((self.engine.write(piece), sim))
+        spans, sim = self._mine(piece)
+        if spans:
+            only = np.zeros_like(piece)
+            for a, b in spans:
+                only[a:b] = piece[a:b]
+            self.parts.append((self.engine.write(only[spans[0][0] : spans[-1][1]]), sim))
         else:
             self.parts.append(("", sim))
+
+    def _mine(self, piece: np.ndarray) -> tuple[list[tuple[int, int]], float]:
+        """本人の声の範囲と、いちばん高い声の近さ。
+
+        本人と他人の声が続けて入ることがあるので、間で分けて 1 つずつ判定する。
+        """
+        found, best = [], 0.0
+        for a, b in phrases(piece):
+            sim = self.engine.similarity(piece[a:b])
+            best = max(best, sim)
+            if sim >= self.engine.threshold - np.interp(voiced_seconds(clearest(piece[a:b])), *SHORT_MARGIN):
+                found.append((a, b))
+        if len(found) > 1 and best < self.engine.threshold:  # 短い声だけのときは、まとめて判定する
+            best = max(best, self.engine.similarity(np.concatenate([piece[a:b] for a, b in found])))
+        return found, best
 
     def finish(self, x: np.ndarray) -> Result:
         if len(x) < MIN_SECONDS * RATE:
