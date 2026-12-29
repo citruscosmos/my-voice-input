@@ -206,7 +206,7 @@ uv tool install --force git+https://github.com/citruscosmos/my-voice-input
 ## 🐧 Linux（X11）
 
 ```bash
-sudo apt install xclip libportaudio2
+sudo apt install build-essential xclip libportaudio2
 uv tool install git+https://github.com/citruscosmos/my-voice-input
 voice-input install
 voice-input enroll
