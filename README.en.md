@@ -38,6 +38,19 @@ Click where the text should go, then use **F9**. A short press starts recording 
 
 Vocabulary goes one term per line as `written form=reading,reading`, for example `systemd=システムディー,システムd`. If a term keeps coming out wrong, add the wrong text itself as a reading.
 
+You can also have an AI agent build the vocabulary from your past conversations. Paste this into Claude Code or a similar agent:
+
+```text
+Find speech-to-text errors in my conversation history and turn them into vocabulary for my dictation app.
+- Read the .jsonl files under ~/.claude/projects/ (if you are another agent, find your own history). Look only at messages I typed or dictated, not your replies, tool results or pasted material (but do include pasted output of the dictation app). In Claude Code history, "user" lines also hold tool results and automatic text: where origin.kind exists, use only "human". Messages sent while you were working are in "attachment" lines of type "queued_command"; count each message once.
+- Also read ~/.voice-input/words.txt, and skip what is already there.
+- Write one term per line as "written form=reading,reading". Readings are the katakana reading and the wrong text that actually appeared, e.g. systemd=システムディー,システムd
+- Only product names, technical terms and proper nouns. Never use an everyday word, or the correct form of another term, as a reading. Never output passwords or keys.
+- First show me the candidates in a table with the sentence each came from and how sure you are, and ask me when the correct spelling is unclear. Then append only the ones I pick to words.txt (UTF-8), keeping the existing lines. If there is no words.txt on this PC, just print the lines for me to paste.
+```
+
+The app itself sends nothing out, but **whatever the agent reads is sent to that agent's service**. Limit the folders if some conversations should stay private.
+
 Settings, vocabulary, voice features and models are in `C:\Users\<you>\.voice-input`. `voice-input mics` shows which microphone hears you, and `voice-input keys` shows key names for the `key` setting.
 
 ## Update and uninstall
