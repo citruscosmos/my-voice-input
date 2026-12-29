@@ -8,11 +8,12 @@ Press a key and speak **Japanese**: only the voice you enrolled is turned into t
 
 ## 💡 Why
 
-I talk to AI agents through an [Ulanzi Vibe Key AU05](https://www.ulanzi.com/en-jp/products/au05-vibe-key-ai-voice-input-keypad-i018), a small keypad with a microphone and a voice key. It is handy, but its microphone picks up sound from every direction, so videos and people nearby ended up in my text. I wanted to keep the device and type only my own voice. Any other microphone and keyboard work too. This is a personal project, not affiliated with Ulanzi.
+I talk to AI agents through an [Ulanzi Vibe Key AU05](https://www.ulanzi.com/en-jp/products/au05-vibe-key-ai-voice-input-keypad-i018), a small keypad with a microphone and a voice key. It is handy, but its microphone picks up sound from every direction, so videos and people nearby ended up in my text. I wanted to keep the device and type only my own voice. The Japanese text also came out better than with the two tools I used before, Windows 11 voice typing and Claude Code voice dictation (my impression in daily use, not a measured comparison). Any other microphone and keyboard work too. This is a personal project, not affiliated with Ulanzi.
 
 ## ✨ Features
 
 - 🙋 **Only your voice.** Speech that does not match the enrolled voice is dropped.
+- 🎯 **Strong at Japanese.** It uses [Haas-ja v1.5](https://huggingface.co/third-intelligence/Haas-ja-v1.5). Its developer reports a 5.13% character error rate for the CPU build used here; the full model (5.11%) ranks fourth of 36, with Whisper large-v3 at 7.12%.
 - 🔒 **Nothing leaves your PC.** Audio and text are processed locally. The network is used only to install and update; the usage telemetry built into onnxruntime is turned off.
 - 💻 **No GPU needed.** It runs on the CPU.
 - 📚 **Custom vocabulary.** Register how a term is read and how it should be written.
