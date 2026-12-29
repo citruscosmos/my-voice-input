@@ -7,6 +7,8 @@ import io
 import shutil
 import socket
 import sys
+import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -106,7 +108,15 @@ def fetch(url: str, path: Path) -> None:
             if done == size:
                 part.replace(path)
                 return
+        except urllib.error.HTTPError as e:
+            if e.code == 416:  # 前回、最後まで取得したところで止まっていた。中身は呼び出し側が確かめる
+                part.replace(path)
+                return
+            if e.code < 500 and e.code != 429:
+                sys.exit(f"取得できませんでした（{e}）: {url}")
+            time.sleep(3)
         except OSError as e:
+            time.sleep(1)
             print(f"  接続が切れました。続きから取得します（{e}）", flush=True)
     sys.exit(f"取得できませんでした: {url}")
 

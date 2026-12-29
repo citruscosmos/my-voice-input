@@ -129,3 +129,24 @@ def test_named_microphone_and_errors(monkeypatch):
     record(app.Recorder("au05")); assert sd.opened == [2]
     assert "見つかりません" in record(app.Recorder("ない")).error
     sd.fail = True; assert "使用中" in record(app.Recorder("")).error
+
+
+def test_telemetry_is_off_before_onnxruntime_is_loaded():
+    import subprocess
+    import sys
+    code = "import sys, os, voice_input.app; assert 'onnxruntime' not in sys.modules; print(os.environ['ORT_DISABLE_TELEMETRY'])"
+    assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout.strip() == "1"
+
+
+def test_silent_or_short_recordings_are_not_enrolled():
+    import numpy as np
+    voice = np.random.default_rng(0).normal(0, 0.1, 2 * app.RATE).astype("float32")
+    assert app.clip_problem(voice) == ""
+    assert "短すぎ" in app.clip_problem(voice[: app.RATE])
+    assert "届いていません" in app.clip_problem(voice * 0)
+
+
+def test_recording_stops_when_the_microphone_cannot_be_opened():
+    rec = app.Recording(); rec.error = "使用中"
+    utt = K(feed=lambda x: False, finish=lambda x: "結果")
+    assert app.process(K(begin=lambda: utt), rec, rec.done.set)[0] == "結果"

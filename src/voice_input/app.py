@@ -40,6 +40,7 @@ threads = 4
 """
 HOLD_SECONDS = 0.4  # これより長く押したら「押している間だけ」とみなす
 MAX_SECONDS = 300
+ENROLL_SECONDS = 1.5  # 登録の録音に必要な長さ
 BUILTIN_WORDS = Path(__file__).with_name("words-default.txt").read_text(encoding="utf-8")
 DEFAULT_WORDS = """\
 # 自分の用語。1 行に 1 語、「表記=読み,読み」。保存すると次の録音から反映される。
@@ -186,11 +187,12 @@ class Trigger:
 
 def process(engine: Engine, rec: Recording, on_limit=lambda: None):
     """録音しながら先に処理を進め、録音が終わったら結果と、終わってからの待ち時間を返す。"""
-    utt = engine.begin()
+    utt, started = engine.begin(), time.monotonic()
     while not rec.done.wait(0.1):
         audio = rec.audio()
         utt.feed(audio)
-        if len(audio) > MAX_SECONDS * RATE:  # 止め忘れ
+        # マイクを開けなかった、または止め忘れ（音が届かないこともあるので、時間でも見る）
+        if rec.error or max(len(audio) / RATE, time.monotonic() - started) > MAX_SECONDS:
             on_limit()
     released = time.perf_counter()
     audio = rec.audio()
@@ -219,19 +221,21 @@ def paste(text: str, keys: str) -> None:
         old = pyperclip.paste()
     except pyperclip.PyperclipException:
         old = ""
-    pyperclip.copy(text)
     k, parts = Controller(), [getattr(Key, p, p) for p in keys.split("+")]
-    time.sleep(0.05)
-    for p in parts:
-        k.press(p)
-    for p in reversed(parts):
-        k.release(p)
-    time.sleep(0.3)  # 貼り付け先が読み終わるのを待つ
-    pyperclip.copy(old)
+    try:
+        pyperclip.copy(text)
+        time.sleep(0.05)
+        for p in parts:
+            k.press(p)
+        for p in reversed(parts):
+            k.release(p)
+        time.sleep(0.3)  # 貼り付け先が読み終わるのを待つ
+    finally:
+        pyperclip.copy(old)
 
 
 def load_config() -> dict:
-    HOME.mkdir(mode=0o700, exist_ok=True)  # 声の特徴を、ほかの利用者から読めないようにする（Linux）
+    HOME.mkdir(mode=0o700, parents=True, exist_ok=True)  # 声の特徴を、ほかの利用者から読めないようにする（Linux）
     for name, text in (("config.toml", DEFAULT_CONFIG), ("words.txt", DEFAULT_WORDS)):
         if not (HOME / name).exists():
             (HOME / name).write_text(text, encoding="utf-8")
@@ -246,16 +250,28 @@ def make_engine(cfg: dict) -> Engine:
     return Engine(HOME / "models", threads=cfg["threads"], threshold=cfg["threshold"])
 
 
+def clip_problem(x: np.ndarray) -> str:
+    """登録に使えない録音なら、その理由。"""
+    if len(x) < ENROLL_SECONDS * RATE:
+        return "録音が短すぎます"
+    return "声が届いていません" if loudness(x) < -55 else ""
+
+
 def enroll(cfg: dict) -> None:
     engine, rec, clips = make_engine(cfg), Recorder(cfg["microphone"]), []
     print("ほかの人の声や動画の音がない状態で、文を 1 つずつ読んでください。録音は保存しません。")
     for i, text in enumerate(ENROLL_TEXTS, 1):
-        input(f"\n[{i}/{len(ENROLL_TEXTS)}] {text}\n  Enter で録音を始めます ")
-        clip = rec.start()
-        if not clip.ready.wait(5) or clip.error:
-            sys.exit(clip.error or "マイクから音が届いていません。「voice-input mics」で確かめてください。")
-        input("  読み終わったら Enter ")
-        rec.stop()
+        while True:
+            input(f"\n[{i}/{len(ENROLL_TEXTS)}] {text}\n  Enter で録音を始めます ")
+            clip = rec.start()
+            if not clip.ready.wait(5) or clip.error:
+                sys.exit(clip.error or "マイクから音が届いていません。「voice-input mics」で確かめてください。")
+            input("  読み終わったら Enter ")
+            rec.stop()
+            why = clip_problem(clip.audio())
+            if not why:
+                break
+            print(f"  {why}（マイク: {clip.device}）。もう一度読んでください。続くときは Ctrl+C でやめ、「voice-input mics」で確かめてください。")
         clips.append(clip.audio())
     scores = engine.enroll(clips)
     engine.save(HOME / "voice.npz")
@@ -298,12 +314,12 @@ class Service:
         if not (HOME / "voice.npz").exists():
             sys.exit("声が登録されていません。先に「voice-input enroll」を実行してください。")
         self.engine = make_engine(cfg)
-        self.engine.load(HOME / "voice.npz")
-        self.words_time = None
+        self.voice_time = self.words_time = None
+        self.reload_voice()
         self.reload_words()
         self.engine.warm_up()
         self.jobs: queue.Queue = queue.Queue()
-        self.trigger = Trigger(cfg["key"], Recorder(cfg["microphone"], self._capturing), self.jobs.put, self._stopped)
+        self.trigger = Trigger(cfg["key"].lower(), Recorder(cfg["microphone"], self._capturing), self.jobs.put, self._stopped)
         keyboard.Listener(on_press=self.trigger.press, on_release=self.trigger.release).start()
 
     def _capturing(self) -> None:
@@ -315,6 +331,13 @@ class Service:
     def _stopped(self) -> None:
         self.on_state("working")
         self._beep(600)
+
+    def reload_voice(self) -> None:
+        """声が登録し直されていたら読み込む。"""
+        now = (HOME / "voice.npz").stat().st_mtime
+        if now != self.voice_time:
+            self.engine.load(HOME / "voice.npz")
+            self.voice_time = now
 
     def reload_words(self) -> None:
         """用語の一覧が保存し直されていたら読み込む。書き方に誤りがあれば、前の一覧を使い続ける。"""
@@ -343,6 +366,7 @@ class Service:
         except queue.Empty:
             return
         try:
+            self.reload_voice()
             self.reload_words()
             r, seconds, wait = process(self.engine, rec, self.trigger.stop)
             if r.reason:

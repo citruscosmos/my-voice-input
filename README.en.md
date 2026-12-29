@@ -13,7 +13,7 @@ I talk to AI agents through an [Ulanzi Vibe Key AU05](https://www.ulanzi.com/en-
 ## ✨ Features
 
 - 🙋 **Only your voice.** Speech that does not match the enrolled voice is dropped.
-- 🔒 **Nothing leaves your PC.** Audio and text are processed locally. The network is used only to install and update.
+- 🔒 **Nothing leaves your PC.** Audio and text are processed locally. The network is used only to install and update; the usage telemetry built into onnxruntime is turned off.
 - 💻 **No GPU needed.** It runs on the CPU.
 - 📚 **Custom vocabulary.** Register how a term is read and how it should be written.
 - ⌨️ **Any app** that accepts paste.
@@ -67,19 +67,20 @@ Settings, vocabulary, voice features and models are in `C:\Users\<you>\.voice-in
 Quit from the tray icon first.
 
 ```powershell
-uv tool upgrade voice-input
+uv tool upgrade my-voice-input
+voice-input install        # fetches only what changed
 ```
 
 ```powershell
 voice-input autostart off
-uv tool uninstall voice-input
+uv tool uninstall my-voice-input
 ```
 
 Delete the `.voice-input` folder as well to remove the settings, voice features and models.
 
 ## 🔐 Privacy
 
-Recordings stay in memory, and neither audio nor spoken text is logged. Enrollment stores numeric voice features in `voice.npz`; treat it as personal data, and get consent before enrolling someone else. The voice check is **not** suitable for authentication. Text passes through the clipboard, so Windows clipboard history may keep it.
+Recordings stay in memory, and neither audio nor spoken text is logged. Enrollment stores numeric voice features in `voice.npz`; treat it as personal data, and get consent before enrolling someone else. The voice check is **not** suitable for authentication. Text passes through the clipboard, so Windows clipboard history may keep it, and a copied image or file is lost. Key presses are only compared with the recording key, never stored or sent.
 
 ## 📄 Accuracy, development, license
 

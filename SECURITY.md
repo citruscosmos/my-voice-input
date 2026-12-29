@@ -8,7 +8,7 @@ This project is maintained by one person, without a promised response time. Only
 
 Worth reporting: audio or spoken text being sent out or written to a file, code or models being replaced during installation, another program or user being able to run code through this app.
 
-Known limits: the voice check is not authentication, and similar voices or recordings can pass. Text goes through the clipboard, which other programs can read. Settings, vocabulary and voice features are stored unencrypted in `.voice-input`.
+Known limits: the voice check is not authentication, and similar voices or recordings can pass. Text goes through the clipboard, which other programs can read. Settings, vocabulary and voice features are stored unencrypted in `.voice-input`. The telemetry of onnxruntime is turned off with `ORT_DISABLE_TELEMETRY`; report it if you see this app connect anywhere while running.
 
 ## 問題を知らせる
 
@@ -18,4 +18,4 @@ Known limits: the voice check is not authentication, and similar voices or recor
 
 知らせてほしいもの: 声や話した内容が外に送られる・ファイルに残る、インストールのときにコードやモデルがすり替えられる、ほかのプログラムや利用者がこのアプリを通してコードを動かせる。
 
-分かっている限界: 声の判定は本人確認ではなく、似た声や録音を通すことがある。文字はクリップボードを通り、ほかのプログラムも読める。設定・用語・声の特徴は `.voice-input` に暗号化せずに置く。
+分かっている限界: 声の判定は本人確認ではなく、似た声や録音を通すことがある。文字はクリップボードを通り、ほかのプログラムも読める。設定・用語・声の特徴は `.voice-input` に暗号化せずに置く。onnxruntime の利用情報の送信は `ORT_DISABLE_TELEMETRY` で止めている（使用中にどこかへ接続していたら知らせてください）。
