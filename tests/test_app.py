@@ -1,4 +1,7 @@
+import sys
 from types import SimpleNamespace as K
+
+import pytest
 
 from voice_input import app
 
@@ -172,3 +175,15 @@ def test_recording_stops_early_when_no_sound_arrives(monkeypatch):
     def seconds(rec): t = app.time.monotonic(); app.process(K(begin=lambda: utt), rec, rec.done.set); return app.time.monotonic() - t
     assert seconds(app.Recording()) < 0.7
     rec = app.Recording(); rec.add(np.zeros(100, "float32")); assert seconds(rec) > 0.7  # 音が届いていれば続ける
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows の登録を使う")
+def test_notifications_carry_the_app_name():
+    import ctypes, winreg
+    from voice_input import tray
+    tray.show_app_name()
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Classes\AppUserModelId\citruscosmos.my-voice-input") as k:
+        assert winreg.QueryValueEx(k, "DisplayName")[0] == "my-voice-input"
+    got = ctypes.c_wchar_p()
+    assert ctypes.windll.shell32.GetCurrentProcessExplicitAppUserModelID(ctypes.byref(got)) == 0
+    assert got.value == "citruscosmos.my-voice-input"

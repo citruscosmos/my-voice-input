@@ -12,6 +12,8 @@ from .app import HOME, Service, load_config, only_one
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 NAME = "VoiceInput"
+APP_ID = "citruscosmos.my-voice-input"  # Windows がアプリを見分ける名前
+APP_NAME = "my-voice-input"
 COLORS = {"loading": "#4a90d9", "ready": "#8a8a8a", "recording": "#e02020", "working": "#e0b020"}
 LABELS = {"loading": "準備中", "ready": "待機中", "recording": "録音中", "working": "文字にしています"}
 
@@ -37,6 +39,18 @@ def set_autostart(on: bool) -> None:
                 winreg.DeleteValue(k, NAME)
             except FileNotFoundError:
                 pass
+
+
+def show_app_name() -> None:
+    """通知の送り主を「Python」ではなく、このアプリの名前にする。アイコンを出す前に呼ぶ。"""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    import winreg
+
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\AppUserModelId\{APP_ID}") as k:
+        winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, APP_NAME)
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
 
 
 def log(info: str, text: str = "") -> None:
@@ -74,6 +88,10 @@ def main() -> None:
     except SystemExit as e:
         log(str(e))
         raise
+    try:
+        show_app_name()
+    except OSError as e:  # 名前が出ないだけなので、続ける
+        log(f"通知の名前を登録できませんでした: {e}")
     icons = {k: picture(c) for k, c in COLORS.items()}
 
     def state(name: str) -> None:
