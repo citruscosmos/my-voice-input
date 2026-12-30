@@ -49,6 +49,12 @@ def test_only_super_h_starts():
     t, log, _ = make(); t.press(H); t.release(H); t.press(CTRL); t.press(SUPER); t.press(H); assert log == []
 
 
+def test_h_is_kept_from_super_down_to_h_up():
+    t, _, _ = make(); seen = []
+    for act, k in ((t.press, SUPER), (t.press, H), (t.release, SUPER), (t.release, H), (t.press, H), (t.release, H)): act(k); seen.append(t.using_super())
+    assert seen == [True, True, True, False, False, False]
+
+
 def test_paste_waits_until_super_is_released(monkeypatch):
     t, _, _ = make(); t.press(SUPER); slept = []
     monkeypatch.setattr(app.time, "sleep", lambda s: slept.append(s) or t.release(SUPER)); t.wait_super(); assert len(slept) == 1
