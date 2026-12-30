@@ -194,6 +194,7 @@ voice-input-tray
 # アンインストール
 voice-input autostart off
 uv tool uninstall my-voice-input
+Remove-Item HKCU:\Software\Classes\AppUserModelId\citruscosmos.my-voice-input   # 通知に出す名前の登録
 ```
 
 設定・声の特徴・モデルも消すなら、`C:\Users\<ユーザー名>\.voice-input` フォルダを削除します。

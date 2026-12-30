@@ -1,6 +1,6 @@
 [project]
 name = "my-voice-input"
-version = "0.5.1"
+version = "0.5.2"
 description = "登録した人の声だけを、手元の CPU で文字にする音声入力 / Local, CPU-only Japanese dictation that types only your voice"
 readme = "README.md"
 license = "MIT"
