@@ -100,6 +100,7 @@ def forget() -> None:
     pipe_path().unlink(missing_ok=True)
     gsettings("set", MEDIA_KEYS, "custom-keybindings", str([p for p in shortcuts() if p != SHORTCUT]))
     gsettings("reset-recursively", f"{MEDIA_KEYS}.custom-keybinding:{SHORTCUT}")
+    time.sleep(1)  # 消える前に元の割り当て（linux_keys.restore）を戻すと、重なったとみなされて効かなくなる
 
 
 def exit_on_signals() -> None:

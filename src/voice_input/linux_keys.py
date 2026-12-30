@@ -75,6 +75,8 @@ def free(key: str, path: Path) -> None:
                 saved.append([schema, name, old, left])
                 write(path, saved)  # 外す前に書く
                 gsettings("set", schema, name, str(left))
+    if saved:
+        time.sleep(0.5)  # GNOME が手放してから、録音のキーとして登録する
 
 
 def restore(path: Path) -> None:
