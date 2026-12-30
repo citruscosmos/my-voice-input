@@ -2,13 +2,13 @@
 
 [日本語](README.md) | English
 
-Press a key and speak **Japanese**: only the voice you enrolled is turned into text and pasted into the app you are using. It is built to work while a video is playing or someone nearby is talking.
+Press a key and speak **Japanese**: only the voice you enrolled is turned into text and pasted into the app you are using. It is built to work while a video is playing or someone nearby is talking. It runs on Windows and Linux (Ubuntu).
 
 > 🗣️📺👥 → 🎙️ → 🗣️  Everything else stays out.
 
 ## 💡 Why
 
-I talk to AI agents through an [Ulanzi Vibe Key AU05](https://www.ulanzi.com/en-jp/products/au05-vibe-key-ai-voice-input-keypad-i018), a small keypad with a microphone and a voice key. It is handy, but its microphone picks up sound from every direction, so videos and people nearby ended up in my text. I wanted to keep the device and type only my own voice. The Japanese text also came out better than with the two tools I used before, Windows 11 voice typing and Claude Code voice dictation (my impression in daily use, not a measured comparison). Any other microphone and keyboard work too. This is a personal project, not affiliated with Ulanzi.
+I talk to AI agents through an [Ulanzi Vibe Key AU05](https://www.ulanzi.com/en-jp/products/au05-vibe-key-ai-voice-input-keypad-i018), a small keypad with a microphone and a voice key. It is handy, but its microphone picks up sound from every direction, so videos and people nearby ended up in my text. I wanted to keep the device and type only my own voice. The Japanese text also came out better than with the two tools I used before, Windows 11 voice typing and Claude Code voice dictation (my impression in daily use, not a measured comparison). So the app is built to make the AU05 [much nicer to use](#ulanzi-vibe-key-au05). Any other microphone and keyboard work too. This is a personal project, not affiliated with Ulanzi.
 
 ## ✨ Features
 
@@ -17,13 +17,23 @@ I talk to AI agents through an [Ulanzi Vibe Key AU05](https://www.ulanzi.com/en-
 - 🔒 **Nothing leaves your PC.** Audio and text are processed locally. The network is used only to install and update; the usage telemetry built into onnxruntime is turned off.
 - 💻 **No GPU needed.** It runs on the CPU.
 - 📚 **Custom vocabulary.** Register how a term is read and how it should be written.
+- 🎛️ **Made for the Ulanzi AU05.** Press its voice key and talk, on Windows and on Linux.
 - ⌨️ **Any app** that accepts paste.
 
-> 🚧 Prototype, developed on one Windows 11 PC with one voice. On Linux, recording and typing were confirmed on one real Ubuntu PC; the full flow, including the tray icon, was tested on Ubuntu 22.04, 24.04 and 26.04 (GNOME on Wayland, plus X11 on 22.04 and 24.04) with a virtual display and microphone. macOS is not supported. Messages and settings are in Japanese.
+> 🚧 Prototype, developed with one voice. Confirmed on two real PCs: Windows 11, and Ubuntu 22.04 (X11). The standard Wayland desktop of Ubuntu 22.04, 24.04 and 26.04 was tested end to end with a virtual display and microphone. macOS is not supported. Messages and settings are in Japanese.
 
-## 🚀 Install (Windows 10 / 11)
+## 🧰 Requirements
 
-You need a microphone and about 2 GB of free space. Reopen PowerShell after each block.
+| | Windows | Linux |
+|---|---|---|
+| OS | Windows 10 / 11 (64-bit) | Ubuntu 22.04 / 24.04 / 26.04 (64-bit) |
+| Desktop | — | GNOME, the Ubuntu default (Wayland or X11) |
+| Microphone | any, or an Ulanzi Vibe Key AU05 | same |
+| Free space | about 2 GB | same |
+
+## 🪟 Windows
+
+**Install.** Reopen PowerShell after each block.
 
 ```powershell
 winget install --id=astral-sh.uv -e
@@ -42,11 +52,60 @@ voice-input autostart on   # optional: start at login
 voice-input-tray           # start now, in the notification area
 ```
 
-On Ubuntu, run `sudo apt install build-essential python3-dev xclip wl-clipboard libportaudio2` and install uv, then use the same `uv` and `voice-input` commands.
+**Update.** Quit from the tray icon first.
+
+```powershell
+Get-Process voice-input* -ErrorAction SilentlyContinue | Stop-Process -Force
+uv tool upgrade my-voice-input
+voice-input install        # fetches only what changed
+voice-input-tray
+```
+
+**Uninstall.** Quit from the tray icon first. Delete `C:\Users\<you>\.voice-input` as well to remove the settings, voice features and models.
+
+```powershell
+voice-input autostart off
+uv tool uninstall my-voice-input
+Remove-Item HKCU:\Software\Classes\AppUserModelId\citruscosmos.my-voice-input
+```
+
+## 🐧 Linux (Ubuntu)
+
+**Install.** Reopen the terminal after the first block.
+
+```bash
+sudo apt install git curl build-essential python3-dev xclip wl-clipboard libportaudio2
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+```bash
+uv tool install git+https://github.com/citruscosmos/my-voice-input
+voice-input install        # download the models (about 0.8 GB)
+voice-input enroll         # read six Japanese sentences aloud
+voice-input autostart on   # optional: start at login
+voice-input-tray           # start now, in the top bar
+```
+
+To type into a terminal, set `paste = "ctrl+shift+v"` in `~/.voice-input/config.toml`.
+
+**Update.** Quit from the tray icon first.
+
+```bash
+uv tool upgrade my-voice-input
+voice-input install
+voice-input-tray
+```
+
+**Uninstall.** Quit from the tray icon first. Delete `~/.voice-input` as well to remove the settings, voice features and models.
+
+```bash
+voice-input autostart off
+uv tool uninstall my-voice-input
+```
 
 ## 🎤 Use
 
-Click where the text should go, then use **F9**. A short press starts recording and the next press stops it; a long press records while held. Speak after the beep. The tray icon is blue while loading, gray when ready, red while recording and yellow while transcribing. Right-click it to edit the vocabulary or settings, or to quit.
+Click where the text should go, then use **F9**. A short press starts recording and the next press stops it; a long press records while held. Speak when the tray icon turns red (Windows also beeps). The icon is blue while loading, gray when ready, red while recording and yellow while transcribing. Use its menu to edit the vocabulary or settings, or to quit.
 
 Vocabulary goes one term per line as `written form=reading,reading`, for example `systemd=システムディー,システムd`. If a term keeps coming out wrong, add the wrong text itself as a reading.
 
@@ -63,29 +122,21 @@ Find speech-to-text errors in my conversation history and turn them into vocabul
 
 The app itself sends nothing out, but **whatever the agent reads is sent to that agent's service**. Limit the folders if some conversations should stay private.
 
-Settings, vocabulary, voice features and models are in `C:\Users\<you>\.voice-input`. **With an Ulanzi Vibe Key AU05:** assign F9 to its voice key in Ulanzi Studio. If you already use F9 for something else, set another key as `key` in the settings, restart the app, and assign the same key in Ulanzi Studio. On Linux my AU05 sends `Super+H` instead (GNOME minimizes the window); turn on **Ulanzi device mode** by setting `ulanzi = true` in `~/.voice-input/config.toml` (add the line if it is missing) and restarting the app, to record with `Super+H` as well as `key`. While the app runs, it takes that shortcut away from GNOME and gives it back on exit.
+Settings, vocabulary, voice features and models are in `C:\Users\<you>\.voice-input` on Windows and `~/.voice-input` on Linux. Restart the app after changing the settings.
 
 `voice-input mics` shows which microphone hears you, and `voice-input keys` shows key names for the `key` setting.
 
-## 🔄 Update and uninstall
+## Ulanzi Vibe Key AU05
 
-Quit from the tray icon first.
+The AU05 lets you press a key and talk. With this app, only your own voice gets in, one voice key does both short presses (start / stop) and long presses (record while held), and you are notified if no sound arrives for five seconds.
 
-```powershell
-uv tool upgrade my-voice-input
-voice-input install        # fetches only what changed
-```
-
-```powershell
-voice-input autostart off
-uv tool uninstall my-voice-input
-```
-
-Delete the `.voice-input` folder as well to remove the settings, voice features and models.
+- **Microphone:** find its name with `voice-input mics` and put part of it in `microphone`, or leave it empty if the AU05 is your default microphone.
+- **Windows:** assign F9 to the voice key in Ulanzi Studio. If F9 is taken, set another `key` in the settings and assign the same key in Ulanzi Studio.
+- **Linux:** my AU05 sends `Super+H` there, which makes GNOME minimize the window. Turn on **Ulanzi device mode** by setting `ulanzi = true` in `~/.voice-input/config.toml` (add the line if it is missing). The voice key then records, and `key` (F9) keeps working too. While the app runs, `Super+H` does not minimize windows; it is given back on exit.
 
 ## 🔐 Privacy
 
-Recordings stay in memory, and neither audio nor spoken text is logged. Enrollment stores numeric voice features in `voice.npz`; treat it as personal data, and get consent before enrolling someone else. The voice check is **not** suitable for authentication. Text passes through the clipboard, so Windows clipboard history may keep it, and a copied image or file is lost. Key presses are only compared with the recording key, never stored or sent.
+Recordings stay in memory, and neither audio nor spoken text is logged. Enrollment stores numeric voice features in `voice.npz`; treat it as personal data, and get consent before enrolling someone else. The voice check is **not** suitable for authentication. Text passes through the clipboard, so Windows clipboard history may keep it, and a copied image or file is lost. Except on Wayland, the app receives every key press, but keys are only compared with the recording key, never stored or sent.
 
 ## 📄 Accuracy, development, license
 
