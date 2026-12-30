@@ -87,22 +87,34 @@ class Taps:
         self.trigger.released(held)
 
 
+def pipe_path() -> Path:
+    return Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "my-voice-input.key"
+
+
+def forget() -> None:
+    """録音のキーの登録を消す。登録していなければ何もしない。"""
+    if not active() or not pipe_path().exists():
+        return
+    pipe_path().unlink(missing_ok=True)
+    gsettings("set", MEDIA_KEYS, "custom-keybindings", str([p for p in shortcuts() if p != SHORTCUT]))
+    gsettings("reset-recursively", f"{MEDIA_KEYS}.custom-keybinding:{SHORTCUT}")
+
+
+def exit_on_signals() -> None:
+    """端末を閉じたときや止められたときも、後始末（キーの登録を消すなど）をして終わる。最初のスレッドから呼ぶ。"""
+    if sys.platform == "linux":
+        for s in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(s, lambda *_: sys.exit(0))
+
+
 def listen(name: str, trigger) -> None:
     """録音のキーを GNOME に登録し、押されたら trigger に伝える。終わるときに登録を消す。"""
-    key = gnome_key(name)
-    pipe = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "my-voice-input.key"
+    key, pipe = gnome_key(name), pipe_path()
     pipe.unlink(missing_ok=True)
     os.mkfifo(pipe, 0o600)
     fd = os.open(pipe, os.O_RDWR | os.O_NONBLOCK)
 
-    def remove() -> None:
-        pipe.unlink(missing_ok=True)
-        gsettings("set", MEDIA_KEYS, "custom-keybindings", str([p for p in shortcuts() if p != SHORTCUT]))
-        gsettings("reset-recursively", f"{MEDIA_KEYS}.custom-keybinding:{SHORTCUT}")
-
-    atexit.register(remove)
-    for s in (signal.SIGTERM, signal.SIGHUP):  # 端末を閉じたときなども、登録を消して終わる
-        signal.signal(s, lambda *_: sys.exit(0))
+    atexit.register(forget)
     for k, v in (("name", "my-voice-input"), ("binding", key),
                  ("command", f"""sh -c 'test -p "{pipe}" && echo 1<>"{pipe}"'""")):
         gsettings("set", f"{MEDIA_KEYS}.custom-keybinding:{SHORTCUT}", k, v)

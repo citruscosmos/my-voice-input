@@ -29,7 +29,7 @@ AU05 がなくても、PC につないだ普通のマイクとキーボードで
 | 📚 **専門用語に強くできる** | `GitHub=ギットハブ` のように登録すると、その表記で入る。[会話履歴からエージェントに集めてもらう](#会話履歴からエージェントに用語を集めてもらう)こともできる |
 | ⌨️ **どのアプリでも** | AI エージェント、エディター、ブラウザーなど、貼り付けができる場所に入る |
 
-> 🚧 **試作版です。** Windows 11 の PC 1 台と 1 人の声で使いながら直しています。Linux は Ubuntu 22.04・24.04・26.04 の、仮想の画面とマイクで通しの動作を確かめたところまでで、実物のマイクでは未確認です。macOS は未対応です。
+> 🚧 **試作版です。** Windows 11 の PC 1 台と 1 人の声で使いながら直しています。Linux は Ubuntu の実機 1 台で録音と入力を、22.04・24.04・26.04 の仮想の画面とマイクで常駐までの通しの動作を確かめました。macOS は未対応です。
 
 ## 🧰 必要なもの
 
@@ -53,7 +53,7 @@ uv tool install git+https://github.com/citruscosmos/my-voice-input
 uv tool update-shell
 ```
 
-**3.** もう一度 PowerShell を開き直し、モデルの取得と声の登録をします。登録は静かな場所で、画面に出る 6 つの文を読むだけです。マイクが 2 つ以上あるときは、先に `voice-input mics` で、使うマイクに声が届いているかを確かめてください。
+**3.** もう一度 PowerShell を開き直し、モデルの取得と声の登録をします。登録は静かな場所で行います。文が 1 つずつ出るので、出たらすぐ読み、読み終わったら Enter を押します。6 つ読むと声の解析が始まり、残り時間が出ます（Core i5-11400F の PC で約 25 秒）。マイクが 2 つ以上あるときは、先に `voice-input mics` で、使うマイクに声が届いているかを確かめてください。
 
 ```powershell
 voice-input install
@@ -216,12 +216,15 @@ sudo apt install build-essential python3-dev xclip wl-clipboard libportaudio2
 uv tool install git+https://github.com/citruscosmos/my-voice-input
 voice-input install
 voice-input enroll
-voice-input
+voice-input autostart on   # ログイン時に自動で起動する（要らなければ飛ばせます）
+voice-input-tray           # 今すぐ常駐を始める
 ```
 
 Ubuntu の標準の画面（GNOME）で使えます。Wayland と X11 のどちらでも動きます。Wayland では GNOME だけに対応しています。
 
-終わるときは Ctrl+C を押します。自動の起動と、録音の始めと終わりの音は未対応です。
+`voice-input-tray` は端末から切り離して動くので、始めたら端末を閉じて構いません。画面の右上にマイクのアイコンが出て、灰色になれば使えます。用語や設定の編集と終了は、アイコンのメニューから行います。
+
+端末で様子を見ながら使うときは、アイコンを終了して `voice-input` を実行します（終わるときは Ctrl+C）。録音の始めと終わりの音は未対応です。
 
 **端末に文字を入れるとき** は、設定（`~/.voice-input/config.toml`）の `paste` を変えます。
 
@@ -238,6 +241,7 @@ paste = "ctrl+shift+v"   # 端末の貼り付け。ふつうのアプリでは "
 | F9 | 使っているアプリには届かない | 端末に余計な文字が入るので、`key = "pause"` か `"ctrl_r"`（右 Ctrl）にする |
 
 - Wayland では、動いている間だけ、GNOME のカスタムショートカットに `my-voice-input` を登録します。強制終了で残ったときは、もう一度起動して終わらせるか、「設定」→「キーボード」で消してください。
+- アイコンは、Ubuntu に最初から入っている拡張機能（Ubuntu AppIndicators）が表示します。出ないときは、「拡張機能」のアプリでオンになっているかを見てください。アイコンが出なくても、録音のキーは使えます。
 - 貼り付けのキーは、GNOME の遠隔操作の仕組みで送ります。GNOME の新しい版で変わる可能性があります（42・46・50 で確認）。
 
 </details>

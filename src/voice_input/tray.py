@@ -8,27 +8,31 @@ import threading
 import time
 from pathlib import Path
 
-from .app import HOME, Service, load_config, only_one
+from . import wayland
+from .app import HOME, Service, check_ready, load_config, only_one
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 NAME = "VoiceInput"
 APP_ID = "citruscosmos.my-voice-input"  # Windows がアプリを見分ける名前
 APP_NAME = "my-voice-input"
+STAY = "--stay"  # Linux で、端末と切り離したあとの自分に付ける印
 COLORS = {"loading": "#4a90d9", "ready": "#8a8a8a", "recording": "#e02020", "working": "#e0b020"}
 LABELS = {"loading": "準備中", "ready": "待機中", "recording": "録音中", "working": "文字にしています"}
 
 
 def tray_program() -> Path:
     """常駐用の実行ファイル（voice-input と同じ場所に入る）。"""
-    exe = Path(sys.argv[0]).resolve().with_name("voice-input-tray.exe")
+    exe = Path(sys.argv[0]).resolve().with_name("voice-input-tray" + (".exe" if sys.platform == "win32" else ""))
     if not exe.exists():
         sys.exit("README の手順（uv tool install）でインストールしてから、もう一度実行してください。")
     return exe
 
 
 def set_autostart(on: bool) -> None:
+    if sys.platform == "linux":
+        return autostart_linux(on)
     if sys.platform != "win32":
-        sys.exit("自動の起動は、今は Windows だけに対応しています。")
+        sys.exit("自動の起動は、Windows と Linux だけに対応しています。")
     import winreg
 
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
@@ -39,6 +43,21 @@ def set_autostart(on: bool) -> None:
                 winreg.DeleteValue(k, NAME)
             except FileNotFoundError:
                 pass
+
+
+def autostart_linux(on: bool) -> None:
+    path = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "autostart" / f"{APP_NAME}.desktop"
+    if not on:
+        return path.unlink(missing_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f'''[Desktop Entry]
+Type=Application
+Name={APP_NAME}
+Comment=登録した人の声だけを文字にする音声入力
+Exec="{tray_program()}"
+Icon=audio-input-microphone
+Terminal=false
+''', encoding="utf-8")
 
 
 def show_app_name() -> None:
@@ -77,12 +96,34 @@ def open_file(path: Path) -> None:
     os.startfile(path) if sys.platform == "win32" else subprocess.Popen(["xdg-open", str(path)])
 
 
-def main() -> None:
-    HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if sys.stdout is None:  # 画面のない実行ファイルでは、表示の先がない
-        sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
+def make_icon(image, title: str, items: list):
+    if sys.platform == "linux":
+        from .linux_tray import Icon
+
+        return Icon(image, title, items)
     import pystray
 
+    return pystray.Icon(NAME, image, title, pystray.Menu(*(pystray.MenuItem(label, act) for label, act in items)))
+
+
+def start_in_background() -> None:
+    """Linux: 始められるかを端末で確かめてから、端末と切り離して動かす。"""
+    cfg = load_config()
+    check_ready(cfg)
+    only_one().close()
+    subprocess.Popen([tray_program(), STAY], start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print("常駐を始めました。画面の右上のマイクのアイコンが、灰色になれば使えます（端末は閉じて構いません）。")
+    print("終わるときは、アイコンのメニューの「終了」を選びます。")
+
+
+def main() -> None:
+    HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if sys.platform == "linux" and STAY not in sys.argv:
+        return start_in_background()
+    if sys.stdout is None:  # 画面のない実行ファイルでは、表示の先がない
+        sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
+    wayland.exit_on_signals()
     try:
         lock = only_one()
     except SystemExit as e:
@@ -112,13 +153,17 @@ def main() -> None:
         while True:
             service.step()
 
-    item = pystray.MenuItem
-    icon = pystray.Icon(NAME, icons["loading"], "音声入力: 準備中", pystray.Menu(
-        item("用語を編集", lambda: open_file(HOME / "words.txt")),
-        item("設定を編集（起動し直すと反映）", lambda: open_file(HOME / "config.toml")),
-        item("記録を見る", lambda: open_file(HOME / "log.txt")),
-        item("終了", lambda: icon.stop()),
-    ))
-    icon.run(setup=lambda i: threading.Thread(target=work, args=(i,), daemon=True).start())
-    lock.close()
-    os._exit(0)  # 録音とキーの見張りを残さず終える
+    icon = make_icon(icons["loading"], "音声入力: 準備中", [
+        ("用語を編集", lambda: open_file(HOME / "words.txt")),
+        ("設定を編集（起動し直すと反映）", lambda: open_file(HOME / "config.toml")),
+        ("記録を見る", lambda: open_file(HOME / "log.txt")),
+        ("終了", lambda: icon.stop()),
+    ])
+    try:
+        icon.run(setup=lambda i: threading.Thread(target=work, args=(i,), daemon=True).start())
+    except Exception as e:
+        log(f"止まりました: {type(e).__name__}: {e}")
+    finally:
+        wayland.forget()
+        lock.close()
+        os._exit(0)  # 録音とキーの見張りを残さず終える

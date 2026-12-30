@@ -26,7 +26,7 @@ Haas-ja-v1.5 が内蔵する話者モデル [ReDimNet2](https://github.com/Palab
 | pillow | MIT-CMU |
 | cffi | MIT-0 |
 | packaging | Apache-2.0 または BSD-2-Clause |
-| pynput, pystray | LGPL-3.0 |
+| pynput、pystray（Linux 以外） | LGPL-3.0 |
 | python-xlib（Linux のみ） | LGPL-2.1 以降 |
 | evdev（Linux のみ） | BSD-3-Clause |
 

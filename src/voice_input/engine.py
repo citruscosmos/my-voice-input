@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import re
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -216,17 +218,39 @@ class Engine:
         v = np.array(self.spk.compute(s), dtype=np.float32)
         return v / np.linalg.norm(v)
 
-    def enroll(self, clips: list[np.ndarray]) -> list[float]:
-        """録音から声を登録し、録音ごとの「残り全部との近さ」を返す（低いものは録り直しの目安）。"""
+    def enroll(self, clips: list[np.ndarray], progress=lambda done, left: None) -> list[float]:
+        """録音から声を登録し、録音ごとの「残り全部との近さ」を返す（低いものは録り直しの目安）。
+
+        progress には、進み具合（0〜1）と残りの秒数の見込みを渡す。
+        """
         if len(clips) < 2:
             raise ValueError("声の登録には録音が 2 本以上必要です")
+        progress(0, 0)
         e = np.stack([self._embed(c) for c in clips])
         if not np.isfinite(e).all():
             raise ValueError("短すぎて声の特徴を取り出せない録音があります")
         rest = [np.mean(np.delete(e, i, 0), 0) for i in range(len(e))]
         self.voice = e.mean(0) / np.linalg.norm(e.mean(0))
-        self.focus = self.asr.voiceprint(np.concatenate(clips)[: 20 * RATE])
+        self.focus = self._voiceprint(np.concatenate(clips)[: 20 * RATE], progress)
+        progress(1, 0)
         return [float(v @ r / np.linalg.norm(r)) for v, r in zip(e, rest)]
+
+    def _voiceprint(self, x: np.ndarray, progress) -> np.ndarray:
+        """Haas に渡す声の特徴。声の長さに比例して数十秒かかるので、最初の 1 秒で速さを測り、進み具合を知らせる。"""
+        self.asr.voiceprint(x[:RATE])  # 1 回目は準備の時間が入るので、測るのは 2 回目
+        t = time.monotonic()
+        self.asr.voiceprint(x[:RATE])
+        need = (time.monotonic() - t) * len(x) / RATE
+        got, start = [], time.monotonic()
+        work = threading.Thread(target=lambda: got.append(self.asr.voiceprint(x)), daemon=True)
+        work.start()
+        while work.is_alive():
+            past = time.monotonic() - start
+            progress(min(0.99, past / need), max(0.0, need - past))
+            work.join(0.3)
+        if not got:
+            raise RuntimeError("声の解析に失敗しました")
+        return got[0]
 
     def save(self, path: Path) -> None:
         np.savez(path, voice=self.voice, focus=self.focus)
