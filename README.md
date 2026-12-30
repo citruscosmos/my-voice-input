@@ -169,6 +169,14 @@ F9 をほかのことに使っているときは、別のキーにそろえま�
 1. このアプリの設定の `key` を、使っていないキー（例: `key = "f8"`）に変え、アイコンを終了して `voice-input-tray` で起動し直します。
 2. Ulanzi Studio で、音声キーの割り当ても同じキーに変えます。
 
+**Linux で使うとき:** 作者の AU05 では、Windows で F9 にした音声キーが、Linux では `Super+H`（Windows の Win+H）になりました。Ubuntu では「ウィンドウを最小化」のキーなので、押すとウィンドウが隠れます。設定（`~/.voice-input/config.toml`）を次のように変え、起動し直すと、そのまま録音のキーとして使えます。
+
+```toml
+key = "super+h"
+```
+
+動いている間だけ、Ubuntu 側の `Super+H` の割り当てを外し、終わると元に戻します。
+
 ## 🩹 うまくいかないとき
 
 | 症状 | すること |
@@ -239,7 +247,7 @@ paste = "ctrl+shift+v"   # 端末の貼り付け。ふつうのアプリでは "
 
 | | Wayland（Ubuntu の標準） | X11 |
 |---|---|---|
-| 録音のキー | `f1`〜`f24`、`pause`、`scroll_lock`、`insert`、`menu`、`print_screen` | `voice-input keys` で調べた名前 |
+| 録音のキー | `f1`〜`f24`、`pause`、`scroll_lock`、`insert`、`menu`、`print_screen`、`super+h` のような組み合わせ | `voice-input keys` で調べた名前と、その組み合わせ |
 | F9 | 使っているアプリには届かない | 端末に余計な文字が入るので、`key = "pause"` か `"ctrl_r"`（右 Ctrl）にする |
 
 - Wayland では、動いている間だけ、GNOME のカスタムショートカットに `my-voice-input` を登録します。強制終了で残ったときは、もう一度起動して終わらせるか、「設定」→「キーボード」で消してください。

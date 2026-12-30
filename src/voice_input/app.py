@@ -21,13 +21,14 @@ from pathlib import Path
 
 import numpy as np
 
-from . import wayland
+from . import linux_keys, wayland
 from .engine import RATE, Engine, loudness, phrases
 
 HOME = Path(os.environ.get("VOICE_INPUT_HOME") or Path.home() / ".voice-input")
 DEFAULT_CONFIG = """\
 # 録音のキー。名前は「voice-input keys」で調べる。
 # 短く押すと録音を始め、もう一度押すと終わる。長く押すと、押している間だけ録音する。
+# Linux では "super+h" のような組み合わせも使える。
 key = "f9"
 # 録音の始めと終わりに音を鳴らす（Windows）。
 sound = true
@@ -39,6 +40,7 @@ threshold = 0.60
 microphone = ""
 threads = 4
 """
+FREED = "freed-shortcuts.json"  # 動いている間だけ外した、GNOME のショートカット
 HOLD_SECONDS = 0.4  # これより長く押したら「押している間だけ」とみなす
 MAX_SECONDS = 300
 SILENT_SECONDS = 5  # 録音を始めてこの秒数、音が 1 つも届かなければやめる
@@ -169,13 +171,18 @@ class Trigger:
     """
 
     def __init__(self, key: str, recorder, on_start, on_stop=lambda: None, clock=time.monotonic):
-        self.key, self.recorder, self.clock = key, recorder, clock
+        self.mods, self.key = linux_keys.split(key)
+        self.held: set[str] = set()  # 組み合わせのとき、今押している修飾キー
+        self.recorder, self.clock = recorder, clock
         self.on_start, self.on_stop = on_start, on_stop
         self.down = self.recording = False
         self.since = 0.0
 
     def press(self, key) -> None:
-        if key_name(key) == self.key and not self.down:
+        name = key_name(key)
+        if self.mods and (mod := linux_keys.modifier(name)):
+            self.held.add(mod)
+        elif name == self.key and not self.down and self.held == self.mods:
             self.pressed()
 
     def pressed(self) -> None:
@@ -187,13 +194,22 @@ class Trigger:
             self.on_start(self.recorder.start())
 
     def release(self, key) -> None:
-        if key_name(key) == self.key and self.down:
+        name = key_name(key)
+        if self.mods and (mod := linux_keys.modifier(name)):
+            self.held.discard(mod)
+        elif name == self.key and self.down:
             self.released(self.clock() - self.since >= HOLD_SECONDS)
 
     def released(self, held: bool) -> None:
         self.down = False
         if self.recording and held:
             self.stop()
+
+    def wait_release(self) -> None:
+        """組み合わせのキーを離すまで待つ。押したまま貼り付けると、別のショートカットになる。"""
+        until = time.monotonic() + 2
+        while self.mods and (self.down or self.held) and time.monotonic() < until:
+            time.sleep(0.02)
 
     def stop(self) -> None:
         self.recording = False
@@ -344,8 +360,21 @@ def show_keys() -> None:
         sys.exit(f"Wayland では調べられません。設定の key には、f1〜f24、{'、'.join(wayland.KEY_NAMES)} を書けます。")
     from pynput import keyboard
 
+    held: list[str] = []
+
+    def press(k):
+        name, mod = key_name(k), linux_keys.modifier(key_name(k)) if sys.platform == "linux" else None
+        print(" ", "+".join([*held, name]) if not mod else name, flush=True)
+        if mod and mod not in held:
+            held.append(mod)
+        return name != "esc"
+
+    def release(k):
+        if (mod := linux_keys.modifier(key_name(k))) in held:
+            held.remove(mod)
+
     print("調べたいキーを押してください（Esc で終了）。")
-    with keyboard.Listener(on_press=lambda k: print(" ", key_name(k), flush=True) or key_name(k) != "esc") as li:
+    with keyboard.Listener(on_press=press, on_release=release) as li:
         li.join()
 
 
@@ -353,6 +382,12 @@ def check_ready(cfg: dict) -> None:
     """始められない状態なら、理由と直し方を示して終わる。"""
     if not (HOME / "voice.npz").exists():
         sys.exit("声が登録されていません。先に「voice-input enroll」を実行してください。")
+    try:
+        mods, _ = linux_keys.split(cfg["key"].lower())
+    except ValueError as e:
+        sys.exit(f"設定の key に誤りがあります。{e}")
+    if mods and sys.platform != "linux":
+        sys.exit("録音のキーに組み合わせを使えるのは Linux だけです。設定の key を 1 つのキーにしてください。")
     if wayland.active():
         wayland.check()
         wayland.gnome_key(cfg["key"].lower())
@@ -371,11 +406,15 @@ class Service:
         self.engine.warm_up()
         self.jobs: queue.Queue = queue.Queue()
         self.trigger = Trigger(cfg["key"].lower(), Recorder(cfg["microphone"], self._capturing), self.jobs.put, self._stopped)
+        if sys.platform == "linux":
+            linux_keys.free(cfg["key"].lower(), HOME / FREED)
         if wayland.active():
-            wayland.listen(self.trigger.key, self.trigger)
+            wayland.listen(cfg["key"].lower(), self.trigger)
             return
         from pynput import keyboard
 
+        if self.trigger.mods:
+            linux_keys.grab(cfg["key"].lower())
         keyboard.Listener(on_press=self.trigger.press, on_release=self.trigger.release).start()
 
     def _capturing(self) -> None:
@@ -432,6 +471,7 @@ class Service:
                 self.on_nothing(f"{why}（{seconds:.1f} 秒の声、声の近さ {r.similarity:.2f}）")
             else:
                 text = " ".join(r.text.split())  # 改行を送ると、端末ではそのまま実行されてしまう
+                self.trigger.wait_release()
                 paste(text, self.cfg["paste"])
                 self.say(f"[{seconds:.1f} 秒の声、待ち {wait:.1f} 秒、声の近さ {r.similarity:.2f}]", text)
         except Exception as e:  # 1 回の失敗で止めない

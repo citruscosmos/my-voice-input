@@ -46,6 +46,7 @@ def test_holding_to_stop_does_not_start_again():
 
 def test_key_names():
     assert [wayland.gnome_key(k) for k in ("f9", "f13", "pause")] == ["F9", "F13", "Pause"]
+    assert [wayland.gnome_key(k) for k in ("super+h", "win+f9", "ctrl+alt+d")] == ["<Super>h", "<Super>F9", "<Alt><Control>d"]
     with pytest.raises(SystemExit, match="ctrl_r"): wayland.gnome_key("ctrl_r")
 
 
