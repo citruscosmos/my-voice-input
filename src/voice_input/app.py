@@ -208,10 +208,14 @@ class Trigger:
         if self.recording and held:
             self.stop()
 
+    def using_super(self) -> bool:
+        """Super を押しているか、Super+H の h をまだ離していない。"""
+        return self.super_h and bool(self.held & ulanzi.SUPER or (self.down and self.name == "h"))
+
     def wait_super(self) -> None:
         """Super+H で終えたとき、Super を離すまで待つ。押したまま貼り付けると、別のショートカットになる。"""
         until = time.monotonic() + 2
-        while self.super_h and self.held & ulanzi.SUPER and time.monotonic() < until:
+        while self.using_super() and time.monotonic() < until:
             time.sleep(0.02)
 
     def stop(self) -> None:
@@ -411,7 +415,17 @@ class Service:
             wayland.register({wayland.ULANZI: ulanzi.KEY}, "true")  # アプリに「h」が届かないようにする。押されたことは下で知る
         from pynput import keyboard
 
-        keyboard.Listener(on_press=self.trigger.press, on_release=self.trigger.release).start()
+        keep_h = ulanzi.KeepH() if self.trigger.super_h else lambda on: None
+
+        def press(key) -> None:
+            self.trigger.press(key)
+            keep_h(self.trigger.using_super())
+
+        def release(key) -> None:
+            self.trigger.release(key)
+            keep_h(self.trigger.using_super())
+
+        keyboard.Listener(on_press=press, on_release=release).start()
 
     def _capturing(self) -> None:
         """実際に音が届き始めたら知らせる（ここから話してよい）。"""

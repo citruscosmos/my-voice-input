@@ -57,6 +57,35 @@ def free(path: Path) -> None:
         time.sleep(0.5)  # GNOME が手放してから、録音のキーとして登録する
 
 
+class KeepH:
+    """X11 で、Super を押し始めてから h を離すまで、h を使っているアプリに渡さない。
+
+    AU05 は Super を h より先に離す。その間に h の連打が届くと、ただの「h」として入力される（長押し 40 回のうち 9 回）。
+    """
+
+    def __init__(self):
+        from Xlib import XK, display
+
+        self.display = display.Display()
+        self.code = self.display.keysym_to_keycode(XK.string_to_keysym("h"))
+        self.on = False
+
+    def __call__(self, on: bool) -> None:
+        from Xlib import X, error
+
+        if on == self.on:
+            return
+        self.on, root = on, self.display.screen().root
+        for lock in (0, X.LockMask, X.Mod2Mask, X.LockMask | X.Mod2Mask):  # CapsLock と NumLock がついているときも
+            if on:
+                root.grab_key(self.code, lock, False, X.GrabModeAsync, X.GrabModeAsync, onerror=error.CatchError())
+            else:
+                root.ungrab_key(self.code, lock, onerror=error.CatchError())
+        self.display.sync()
+        while self.display.pending_events():  # 受け取った h は捨てる
+            self.display.next_event()
+
+
 def restore(path: Path) -> None:
     """外した割り当てを戻す。外している間に利用者が変えたものは、そのままにする。"""
     if not path.exists():
