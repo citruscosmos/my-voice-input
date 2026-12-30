@@ -215,6 +215,6 @@ def test_this_version_is_explained_in_the_changelog():
 
 
 def test_first_paste_key_depends_on_the_system(tmp_path, monkeypatch):
-    monkeypatch.setattr(app, "HOME", tmp_path); want = "ctrl+shift+v" if sys.platform == "linux" else "ctrl+v"
+    monkeypatch.setattr(app, "HOME", tmp_path); want = {"linux": "ctrl+shift+v", "darwin": "cmd+v"}.get(sys.platform, "ctrl+v")
     assert app.load_config()["paste"] == want and f'paste = "{want}"' in (tmp_path / "config.toml").read_text(encoding="utf-8")
     (tmp_path / "config.toml").write_text('paste = "ctrl+v"', encoding="utf-8"); assert app.load_config()["paste"] == "ctrl+v"  # 自分で決めた値は変えない

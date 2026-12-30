@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
@@ -31,6 +31,18 @@ jobs:
           uv tool install .
           export PATH="$(uv tool dir --bin):$PATH"
           voice-input help 2>&1 | grep autostart
+      - name: 常駐するアプリの作成と、自動起動の登録・解除（macOS）
+        if: runner.os == 'macOS'
+        run: |
+          export PATH="$(uv tool dir --bin):$PATH"; P="$HOME/Library/LaunchAgents/com.citruscosmos.my-voice-input.plist"
+          voice-input autostart on
+          plutil -lint "$P"; codesign --verify --deep --strict "$HOME/Applications/my-voice-input.app"
+          voice-input autostart off
+          test ! -e "$P"
+          open -g "$HOME/Applications/my-voice-input.app"; sleep 25  # 声が登録されていないので、自分で終わる
+          if pgrep -f my-voice-input.app; then exit 1; fi
+          grep "声が登録されていません" ~/.voice-input/log.txt
+          codesign --verify --deep --strict "$HOME/Applications/my-voice-input.app"  # 終えても署名（許可の対象）が変わらない
       - name: 自動起動の登録と解除（Windows）
         if: runner.os == 'Windows'
         shell: pwsh

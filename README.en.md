@@ -20,16 +20,16 @@ I talk to AI agents through an [Ulanzi Vibe Key AU05](https://www.ulanzi.com/en-
 - 🎛️ **Made for the Ulanzi AU05.** Press its voice key and talk, on Windows and on Linux.
 - ⌨️ **Any app** that accepts paste.
 
-> 🚧 Prototype, developed with one voice. Confirmed on two real PCs: Windows 11, and Ubuntu 22.04 (X11). The standard Wayland desktop of Ubuntu 22.04, 24.04 and 26.04 was tested end to end with a virtual display and microphone. macOS is not supported. Messages and settings are in Japanese.
+> 🚧 Prototype, developed with one voice. Confirmed on two real PCs: Windows 11, and Ubuntu 22.04 (X11). The standard Wayland desktop of Ubuntu 22.04, 24.04 and 26.04 was tested end to end with a virtual display and microphone. macOS was tested on GitHub's machines but is **not yet confirmed on a real Mac**. Messages and settings are in Japanese.
 
 ## 🧰 Requirements
 
-| | Windows | Linux |
-|---|---|---|
-| OS | Windows 10 / 11 (64-bit) | Ubuntu 22.04 / 24.04 / 26.04 (64-bit) |
-| Desktop | — | GNOME, the Ubuntu default (Wayland or X11) |
-| Microphone | any, or an Ulanzi Vibe Key AU05 | same |
-| Free space | about 2 GB | same |
+| | Windows | Linux | macOS (not confirmed on a real Mac) |
+|---|---|---|---|
+| OS | Windows 10 / 11 (64-bit) | Ubuntu 22.04 / 24.04 / 26.04 (64-bit) | macOS 14 or later, Apple silicon only |
+| Desktop | — | GNOME, the Ubuntu default (Wayland or X11) | — |
+| Microphone | any, or an Ulanzi Vibe Key AU05 | same | same |
+| Free space | about 2 GB | same | same |
 
 ## 🪟 Windows
 
@@ -103,6 +103,31 @@ voice-input autostart off
 uv tool uninstall my-voice-input
 ```
 
+## 🍎 macOS
+
+> ⚠️ **Not yet confirmed on a real Mac.** I do not own one. It was tested end to end on GitHub's macOS 15 and 26 machines with a synthetic voice and a virtual microphone. Reports are welcome as [issues](https://github.com/citruscosmos/my-voice-input/issues).
+
+**Install.** Reopen the terminal after the first block.
+
+```bash
+xcode-select --install     # Git
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+```bash
+uv tool install git+https://github.com/citruscosmos/my-voice-input
+voice-input install        # download the models (about 0.8 GB)
+voice-input enroll         # read six Japanese sentences aloud
+voice-input autostart on   # optional: start at login
+voice-input-tray           # start now, in the menu bar
+```
+
+macOS then asks for two permissions for `my-voice-input`: **Accessibility** (to receive the recording key and paste the text; turn it on in System Settings → Privacy & Security) and **Microphone**.
+
+The recording key is F9: press **fn + F9** on a Mac keyboard, or set `key = "alt_r"` (right Option) in `~/.voice-input/config.toml`.
+
+**Update** as on Linux. **Uninstall** as on Linux, and also delete `~/Applications/my-voice-input.app`.
+
 ## 🎤 Use
 
 Click where the text should go, then use **F9**. A short press starts recording and the next press stops it; a long press records while held. Speak when the tray icon turns red (Windows also beeps). The icon is blue while loading, gray when ready, red while recording and yellow while transcribing. Use its menu to edit the vocabulary or settings, or to quit.
@@ -122,7 +147,7 @@ Find speech-to-text errors in my conversation history and turn them into vocabul
 
 The app itself sends nothing out, but **whatever the agent reads is sent to that agent's service**. Limit the folders if some conversations should stay private.
 
-Settings, vocabulary, voice features and models are in `C:\Users\<you>\.voice-input` on Windows and `~/.voice-input` on Linux. Restart the app after changing the settings.
+Settings, vocabulary, voice features and models are in `C:\Users\<you>\.voice-input` on Windows and `~/.voice-input` on Linux and macOS. Restart the app after changing the settings.
 
 `voice-input mics` shows which microphone hears you, and `voice-input keys` shows key names for the `key` setting.
 

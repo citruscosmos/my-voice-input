@@ -4,7 +4,7 @@
 
 [![tests](https://github.com/citruscosmos/my-voice-input/actions/workflows/tests.yml/badge.svg)](https://github.com/citruscosmos/my-voice-input/actions/workflows/tests.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-キーを押して話すと、**登録した自分の声だけ** が文字になり、入力中のアプリに入ります。動画を流していても、近くで人が話していても使えるように作っています。Windows と Linux（Ubuntu）で動きます。
+キーを押して話すと、**登録した自分の声だけ** が文字になり、入力中のアプリに入ります。動画を流していても、近くで人が話していても使えるように作っています。Windows と Linux（Ubuntu）で動きます。macOS にも対応しましたが、実機ではまだ確かめていません。
 
 > 🗣️📺👥 → 🎙️ → 🗣️　まわりの音は通さず、自分の声だけを文字にする。
 
@@ -18,7 +18,7 @@
 
 そのため、[**AU05 がとても使いやすくなる**](#️-ulanzi-vibe-key-au05-で使う)ように作り込んでいます。もちろん、PC につないだ普通のマイクとキーボードでも使えます。
 
-**すぐに始める:** [Windows で使う](#-windows-で使う) ／ [Linux（Ubuntu）で使う](#-linuxubuntuで使う) ／ [Ulanzi AU05 で使う](#️-ulanzi-vibe-key-au05-で使う)
+**すぐに始める:** [Windows で使う](#-windows-で使う) ／ [Linux（Ubuntu）で使う](#-linuxubuntuで使う) ／ [macOS で使う](#-macos-で使う) ／ [Ulanzi AU05 で使う](#️-ulanzi-vibe-key-au05-で使う)
 
 ## ✨ できること
 
@@ -32,16 +32,16 @@
 | 🎛️ **Ulanzi AU05 と好相性** | 音声キーを押して話すだけ。Windows でも Linux でも使え、Linux 用の「Ulanzi デバイスモード」もある（[設定](#️-ulanzi-vibe-key-au05-で使う)） |
 | ⌨️ **どのアプリでも** | AI エージェント、エディター、ブラウザーなど、貼り付けができる場所に入る |
 
-> 🚧 **試作版です。** 1 人の声で使いながら直しています。実機で確かめたのは、Windows 11 の PC 1 台と、Ubuntu 22.04（X11）の PC 1 台です。Ubuntu 22.04・24.04・26.04 の標準の画面（Wayland）は、仮想の画面とマイクで通しの動作を確かめました。macOS は未対応です。
+> 🚧 **試作版です。** 1 人の声で使いながら直しています。実機で確かめたのは、Windows 11 の PC 1 台と、Ubuntu 22.04（X11）の PC 1 台です。Ubuntu 22.04・24.04・26.04 の標準の画面（Wayland）は、仮想の画面とマイクで通しの動作を確かめました。macOS は、GitHub の macOS の環境で通しの動作を確かめましたが、**実機では未確認** です。
 
 ## 🧰 必要なもの
 
-| | Windows | Linux |
-|---|---|---|
-| OS | Windows 10 / 11（64 ビット） | Ubuntu 22.04 / 24.04 / 26.04（64 ビット） |
-| 画面 | — | Ubuntu の標準の画面（GNOME）。Wayland と X11 のどちらでも動く |
-| マイク | 普通のマイク、または Ulanzi Vibe Key AU05 | 同じ |
-| 空き容量 | 約 2GB（うちモデルが約 0.8GB） | 同じ |
+| | Windows | Linux | macOS（実機では未確認） |
+|---|---|---|---|
+| OS | Windows 10 / 11（64 ビット） | Ubuntu 22.04 / 24.04 / 26.04（64 ビット） | macOS 14 以降。Apple シリコン（M1 以降）だけで、Intel の Mac では使えない |
+| 画面 | — | Ubuntu の標準の画面（GNOME）。Wayland と X11 のどちらでも動く | — |
+| マイク | 普通のマイク、または Ulanzi Vibe Key AU05 | 同じ | 同じ |
+| 空き容量 | 約 2GB（うちモデルが約 0.8GB） | 同じ | 同じ |
 
 GPU は要りません。
 
@@ -216,9 +216,96 @@ uv tool uninstall my-voice-input
 
 </details>
 
+## 🍎 macOS で使う
+
+> ⚠️ **実機では、まだ確かめていません。** 作者が Mac を持っていないため、GitHub の macOS 15 と 26 の環境で、合成音声と仮想のマイクを使って通しの動作を確かめました。使ってみた結果を [Issue](https://github.com/citruscosmos/my-voice-input/issues) で教えてもらえると助かります。
+
+### インストール（macOS）
+
+**1.** ターミナルを開き、必要な道具を入れます。1 行目は画面の案内に従ってください（「すでにインストールされています」と出たら、そのまま次へ）。
+
+```bash
+xcode-select --install                            # Git
+curl -LsSf https://astral.sh/uv/install.sh | sh   # uv。すでにあれば飛ばす
+```
+
+**2.** ターミナルを開き直し、アプリを入れます。
+
+```bash
+uv tool install git+https://github.com/citruscosmos/my-voice-input
+```
+
+**3.** モデルの取得と声の登録をします。ターミナルがマイクの許可を求めたら「許可」を押します。読み方は[声の登録](#声の登録)を見てください。
+
+```bash
+voice-input install
+voice-input enroll
+```
+
+**4.** 常駐させます。1 行目は、ログインしたとき自動で起動する設定です（要らなければ飛ばせます）。
+
+```bash
+voice-input autostart on
+voice-input-tray
+```
+
+**5.** macOS が 2 つの許可を求めるので、`my-voice-input` に許可を出します。
+
+| 許可 | 使いみち | すること |
+|---|---|---|
+| アクセシビリティ | 録音のキーを受け取り、文字を貼り付ける | 「システム設定」→「プライバシーとセキュリティ」→「アクセシビリティ」で、`my-voice-input` をオンにする |
+| マイク | 声を録音する | 「許可」を押す |
+
+画面の右上にマイクのアイコンが出て、灰色になれば準備完了です。ターミナルは閉じて構いません。次は[使い方](#-使い方)へ。
+
+### 録音のキー（macOS）
+
+最初は F9 です。Mac のキーボードでは **fn を押しながら F9** を押します（「システム設定」→「キーボード」で、F1、F2 などを標準のファンクションキーとして使う設定にすると、F9 だけで使えます）。
+
+キー 1 つで使いたいときは、設定（`~/.voice-input/config.toml`）の `key` を変え、起動し直します。
+
+```toml
+key = "alt_r"   # 右の Option キー。cmd_r（右の Command）、ctrl_r も使える
+```
+
+### 更新（macOS）
+
+何が変わったか、更新したほうがよいかは、[更新の内容](CHANGELOG.md)に版ごとに書いています。
+
+アイコンのメニューで「終了」を選んでから、次を実行します。声の登録・設定・用語はそのまま残ります。
+
+```bash
+uv tool upgrade my-voice-input
+voice-input install   # 変わったものだけを取得する
+voice-input-tray
+```
+
+### アンインストール（macOS）
+
+アイコンのメニューで「終了」を選んでから、次を実行します。
+
+```bash
+voice-input autostart off
+uv tool uninstall my-voice-input
+rm -r ~/Applications/my-voice-input.app
+```
+
+設定・声の特徴・モデルも消すなら、`~/.voice-input` フォルダを削除します。
+
+### 困ったとき（macOS）
+
+| 症状 | すること |
+|---|---|
+| 録音のキーを押しても反応しない | Mac のキーボードでは fn を押しながら F9 を押す。「アクセシビリティ」で `my-voice-input` がオンかを見て、オンにした直後なら、アイコンを終了して `voice-input-tray` で起動し直す |
+| オンなのに反応しない | 「アクセシビリティ」の一覧から `my-voice-input` を「−」で消し、アイコンを終了して `voice-input-tray` で起動し直し、もう一度オンにする |
+| 「マイクの音が無音です」と出る | 「プライバシーとセキュリティ」→「マイク」で `my-voice-input` をオンにし、アイコンを終了して `voice-input-tray` で起動し直す |
+| 動いているか分からない | `~/.voice-input/log.txt` の記録を見る |
+
+マイクや声の判定のことは、[共通の「うまくいかないとき」](#-うまくいかないとき)にあります。
+
 ## 🎤 使い方
 
-ここからは、Windows と Linux で共通です。
+ここからは、どの OS でも共通です。
 
 ### 声の登録
 
@@ -312,7 +399,7 @@ systemd=システムディー,システムd
 | `microphone` | 使うマイクの名前の一部。空なら OS の既定のマイク 1 つだけを使う |
 | `threshold` | 声の近さのしきい値。他人の声が入るなら上げ、自分の声が捨てられるなら下げる（0.05 ずつ） |
 | `sound` | 録音の始めと終わりの音（Windows だけ）。止めるなら `false` |
-| `paste` | 貼り付けのキー。最初は、Windows では `"ctrl+v"`、Linux では `"ctrl+shift+v"` |
+| `paste` | 貼り付けのキー。最初は、Windows では `"ctrl+v"`、Linux では `"ctrl+shift+v"`、macOS では `"cmd+v"` |
 | `threads` | 使う CPU のスレッド数 |
 
 設定・用語・声の特徴・モデルは、Windows では `C:\Users\<ユーザー名>\.voice-input`、Linux では `~/.voice-input` にあります。
@@ -356,6 +443,10 @@ F9 をほかのことに使っているときは、別のキーにそろえま�
 - `key`（最初は F9）も、そのまま使えます。キーボードと AU05 のどちらからでも録音できます。
 - このモードの間は、`Super+H` でウィンドウを最小化できません。アプリを終了すると、元に戻ります。
 
+### macOS での設定
+
+Mac 用の Ulanzi Studio で、Windows と同じように音声キーに **F9** を割り当てます。Mac と AU05 の組み合わせは、まだ試していません。
+
 ## 🆕 新しい版が出たことを知る
 
 - **更新の内容**は、[版ごとの一覧](CHANGELOG.md)と、GitHub の [Releases](https://github.com/citruscosmos/my-voice-input/releases) にあります。版ごとに「更新したほうがよい人」を書いています。
@@ -366,7 +457,7 @@ F9 をほかのことに使っているときは、別のキーにそろえま�
 
 ## 🩹 うまくいかないとき
 
-Windows と Linux で共通のものです。OS ごとのものは、[Windows](#困ったときwindows) と [Linux](#困ったときlinux) を見てください。
+どの OS でも共通のものです。OS ごとのものは、[Windows](#困ったときwindows)、[Linux](#困ったときlinux)、[macOS](#困ったときmacos) を見てください。
 
 | 症状 | すること |
 |---|---|
@@ -384,7 +475,7 @@ Windows と Linux で共通のものです。OS ごとのものは、[Windows](#
 - 録音キーを見つけるため、キーの入力をすべて受け取りますが（Linux の Wayland では録音キーだけ）、録音キーかどうかを比べるだけで、保存も送信もしません。
 - `log.txt` には、時刻、声の長さと大きさ、声の近さ、マイクの名前だけが残ります。
 - 貼り付けのあと、コピーしてあった文字は元に戻します。**画像やファイルなど、文字以外のコピーは消えます**。
-- 録音のキー（`key`）は、使っているアプリにもそのまま届きます（Linux の Wayland を除く）。F9 に別の働きがあるアプリでは、`key` を変えてください。
+- 録音のキー（`key`）は、使っているアプリにもそのまま届きます（Linux の Wayland と、macOS の Option などを除くキーでは届きません）。F9 に別の働きがあるアプリでは、`key` を変えてください。
 - 入力した文字は、一時的にクリップボードを通ります。Windows のクリップボードの履歴や同期をオンにしていると、そこに残ることがあります。
 
 ## 🔬 仕組みと正確さ
