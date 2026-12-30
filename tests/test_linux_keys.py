@@ -49,7 +49,7 @@ class Gnome:
     """設定の値と既定の値を持つ、偽の GNOME。"""
     def __init__(self, monkeypatch, values):
         self.default = {k: list(v) for k, v in values.items()}; self.now = dict(self.default); self.log = []
-        monkeypatch.setattr(lk, "gsettings", self.call); monkeypatch.setattr(lk.shutil, "which", lambda n: n); monkeypatch.setattr(lk.atexit, "register", lambda *a: None)
+        monkeypatch.setattr(lk, "gsettings", self.call); monkeypatch.setattr(lk.shutil, "which", lambda n: n); monkeypatch.setattr(lk.time, "sleep", lambda s: None); monkeypatch.setattr(lk.atexit, "register", lambda *a: None)
         monkeypatch.setenv("XDG_CURRENT_DESKTOP", "ubuntu:GNOME")
         monkeypatch.setattr(lk.subprocess, "run", lambda cmd, **k: K(stdout="\n".join(f"{s} {n} {v or '@as []'}" for (s, n), v in self.now.items() if s == cmd[2]) + f"\n{cmd[2]} volume-step 6"))
     def call(self, op, schema, name, *v):
