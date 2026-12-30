@@ -173,7 +173,8 @@ F9 をほかのことに使っているときは、別のキーにそろえま�
 
 | 症状 | すること |
 |---|---|
-| 「マイクから音が届いていません」「音が小さすぎる」 | `voice-input mics` を実行し、声が届いているマイクの名前の一部を `microphone` に書く |
+| 「マイクから音が届いていません」 | マイクや受信機を挿し直す。それまで使えていたのに急に出たときは、AU05 では受信機の抜き差しで直った |
+| 挿し直しても直らない、「音が小さすぎる」 | `voice-input mics` を実行し、声が届いているマイクの名前の一部を `microphone` に書く |
 | 自分なのに「登録した声と違う」 | `threshold` を 0.05 下げる。直らなければ静かな場所で `voice-input enroll` をやり直す |
 | 他人の声で文字が入る | `threshold` を 0.05 上げる |
 | 特定のアプリにだけ入らない | 管理者として動いているアプリには入れられない |
@@ -184,9 +185,11 @@ F9 をほかのことに使っているときは、別のキーにそろえま�
 どちらも、先にアイコンの右クリックで「終了」してください。
 
 ```powershell
-# 更新（声の登録・設定・用語はそのまま）
+# 更新（声の登録・設定・用語はそのまま）。1 行目は、動いたままだと更新が途中で止まるため
+Get-Process voice-input* -ErrorAction SilentlyContinue | Stop-Process -Force
 uv tool upgrade my-voice-input
 voice-input install   # 変わったものだけを取得する
+voice-input-tray
 
 # アンインストール
 voice-input autostart off
@@ -195,12 +198,14 @@ uv tool uninstall my-voice-input
 
 設定・声の特徴・モデルも消すなら、`C:\Users\<ユーザー名>\.voice-input` フォルダを削除します。
 
-更新が「アクセスが拒否されました」で止まったときは、次を実行すると直ります（声の登録などは消えません）。
+更新が「アクセスが拒否されました」「別のプロセスが使用中です」で止まったときは、次を実行すると直ります（声の登録などは消えません）。
 
 ```powershell
 Get-Process voice-input* -ErrorAction SilentlyContinue | Stop-Process -Force
 Remove-Item -Recurse -Force "$env:APPDATA\uv\tools\my-voice-input"
 uv tool install --force git+https://github.com/citruscosmos/my-voice-input
+voice-input install
+voice-input-tray
 ```
 
 ## 🐧 Linux（X11）

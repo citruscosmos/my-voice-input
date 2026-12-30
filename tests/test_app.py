@@ -163,3 +163,12 @@ def test_recording_stops_when_the_microphone_cannot_be_opened():
     rec = app.Recording(); rec.error = "使用中"
     utt = K(feed=lambda x: False, finish=lambda x: "結果")
     assert app.process(K(begin=lambda: utt), rec, rec.done.set)[0] == "結果"
+
+
+def test_recording_stops_early_when_no_sound_arrives(monkeypatch):
+    import numpy as np
+    monkeypatch.setattr(app, "SILENT_SECONDS", 0.2); monkeypatch.setattr(app, "MAX_SECONDS", 0.8)
+    utt = K(feed=lambda x: False, finish=lambda x: "結果")
+    def seconds(rec): t = app.time.monotonic(); app.process(K(begin=lambda: utt), rec, rec.done.set); return app.time.monotonic() - t
+    assert seconds(app.Recording()) < 0.7
+    rec = app.Recording(); rec.add(np.zeros(100, "float32")); assert seconds(rec) > 0.7  # 音が届いていれば続ける
