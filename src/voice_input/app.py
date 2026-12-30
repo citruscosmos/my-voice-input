@@ -35,7 +35,7 @@ key = "f9"
 ulanzi = false
 # 録音の始めと終わりに音を鳴らす（Windows）。
 sound = true
-# 貼り付けに使うキー。Linux の端末では "ctrl+shift+v" にする。
+# 貼り付けに使うキー。Linux の端末では "ctrl+shift+v" でないと入らない。入らないアプリがあれば "ctrl+v" を試す。
 paste = "ctrl+v"
 # 声の近さのしきい値。他人の声が入るなら上げ、自分の声が捨てられるなら下げる。
 threshold = 0.60
@@ -43,6 +43,8 @@ threshold = 0.60
 microphone = ""
 threads = 4
 """
+if sys.platform == "linux":  # 端末にも、ブラウザーなどにも入るキーを、最初の設定にする
+    DEFAULT_CONFIG = DEFAULT_CONFIG.replace('paste = "ctrl+v"', 'paste = "ctrl+shift+v"')
 FREED = HOME / "freed-shortcuts.json"  # 動いている間だけ外した、GNOME のショートカット
 HOLD_SECONDS = 0.4  # これより長く押したら「押している間だけ」とみなす
 MAX_SECONDS = 300
