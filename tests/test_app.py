@@ -203,3 +203,12 @@ def test_enroll_starts_recording_before_showing_each_sentence(monkeypatch, tmp_p
     assert all(t in a for t, (a, *_) in zip(app.ENROLL_TEXTS, asked))
     assert all(2 * app.RATE <= len(c) < 2.5 * app.RATE for c in got)  # 前後の無音は使わない
     assert "解析が終わりました" in capsys.readouterr().out
+
+
+def test_this_version_is_explained_in_the_changelog():
+    from pathlib import Path
+
+    from voice_input import version
+    root = Path(__file__).parents[1]; now = app.tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    top = (root / "CHANGELOG.md").read_text(encoding="utf-8").split("\n## ")[1]
+    assert version() == now and top.startswith(f"{now}（") and "**更新したほうがよい人:**" in top
