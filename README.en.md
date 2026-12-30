@@ -86,7 +86,7 @@ voice-input autostart on   # optional: start at login
 voice-input-tray           # start now, in the top bar
 ```
 
-To type into a terminal, set `paste = "ctrl+shift+v"` in `~/.voice-input/config.toml`.
+Text is pasted with `Ctrl+Shift+V`, which works in terminals too. If an app does not accept it, set `paste = "ctrl+v"` in `~/.voice-input/config.toml`. If you installed 0.8.0 or earlier, your setting is still `ctrl+v`; change it to `ctrl+shift+v` for terminals.
 
 **Update.** Quit from the tray icon first.
 
