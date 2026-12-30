@@ -83,7 +83,7 @@ wheels = [
 
 [[package]]
 name = "my-voice-input"
-version = "0.8.0"
+version = "0.8.1"
 source = { editable = "." }
 dependencies = [
     { name = "jeepney", marker = "sys_platform == 'linux'" },
