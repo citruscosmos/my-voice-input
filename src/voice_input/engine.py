@@ -13,6 +13,7 @@ GATE_SECONDS = 4  # 声の判定に使う長さ。長くしても待ち時間が
 SEGMENT_SECONDS = 4  # 話の途中で先に処理する区切りの、最短の長さ
 LONGEST_SECONDS = 15  # 間がなくても、ここまでに区切る
 PAUSE_SECONDS = 0.4
+EDGE_SECONDS, EDGE_STEP = 1.5, 0.5  # 他人の声と続いたまとまりの端から、本人の声を探すときの長さと歩幅
 TOO_SHORT = 0.5  # 声がこの秒数に満たないと、近さでは判定できない
 # 短い声は、本人でも近さが低く出る。一部が本人と分かった録音で、短い区切りのしきい値を下げる幅（声の秒数、幅）
 SHORT_MARGIN = ((0.6, 1.0, 1.5, 2.0, 3.0), (0.25, 0.17, 0.10, 0.05, 0.0))
@@ -132,7 +133,11 @@ class Utterance:
             # ほかの人の声に続く、判定できないほど短い声は、その人の続きとみなす
             margin = 0.0 if self.after_other and seconds < TOO_SHORT else np.interp(seconds, *SHORT_MARGIN)
             self.after_other = sim < self.engine.threshold - margin
-            if not self.after_other:
+            if self.after_other and (edge := self._edge(piece[a:b])):
+                best = max(best, edge[2])
+                found.append((a + edge[0], a + edge[1]))
+                self.after_other = edge[1] < b - a
+            elif not self.after_other:
                 found.append((a, b))
         # まだ本人と確かめられず、短い声ばかりで決め手がないときは、まとめて判定する
         if len(spans) > 1 and max([best, *(s for _, s in self.parts)]) < self.engine.threshold:
@@ -140,6 +145,31 @@ class Utterance:
             if whole >= self.engine.threshold:
                 found, best, self.after_other = spans, whole, False
         return found, best
+
+    def _edge(self, x: np.ndarray) -> tuple[int, int, float] | None:
+        """他人の声と間をあけずに続いた、本人の声の範囲（終わり側、なければ始め側）と、声の近さ。"""
+        size, step, limit = int(EDGE_SECONDS * RATE), int(EDGE_STEP * RATE), self.engine.threshold - np.interp(EDGE_SECONDS, *SHORT_MARGIN)
+        if len(x) < size + step:
+            return None
+        for y in (x, x[::-1]):  # 逆向きの y は位置の計算だけに使い、判定には元の向きの音を渡す
+            back, end = y is not x, len(x)
+            while end >= size:
+                part = y[end - size : end]
+                if self.engine.similarity(part[::-1] if back else part) < limit:
+                    break
+                end -= step
+            if end == len(x):
+                continue
+            start = max(0, end + step - size)  # ここまでは本人。前後でいちばん静かな所を境目にする
+            a, b = max(0, start - step), min(len(y), start + step)
+            v = np.convolve(levels(y[a:b]), np.ones(5), "valid")
+            cut = a + (int(v.argmin()) + 2) * 320 if start and len(v) else 0
+            span = (0, len(x) - cut) if back else (cut, len(x))
+            piece = x[slice(*span)]
+            sim = self.engine.similarity(piece)
+            if sim >= self.engine.threshold - np.interp(voiced_seconds(clearest(piece)), *SHORT_MARGIN):
+                return *span, sim
+        return None
 
     def finish(self, x: np.ndarray) -> Result:
         if len(x) < MIN_SECONDS * RATE:
