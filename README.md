@@ -209,24 +209,38 @@ voice-input install
 voice-input-tray
 ```
 
-## 🐧 Linux（X11）
+## 🐧 Linux（Ubuntu）
 
 ```bash
-sudo apt install build-essential python3-dev xclip libportaudio2
+sudo apt install build-essential python3-dev xclip wl-clipboard libportaudio2
 uv tool install git+https://github.com/citruscosmos/my-voice-input
 voice-input install
 voice-input enroll
 voice-input
 ```
 
-使うのは X11 の画面だけです。Ubuntu 22.04・24.04 の標準は Wayland なので、ログイン画面の歯車で「Ubuntu on Xorg」を選んでください。自動の起動と、録音の始めと終わりの音は未対応です。
+Ubuntu の標準の画面（GNOME）で使えます。Wayland と X11 のどちらでも動きます。Wayland では GNOME だけに対応しています。
 
-**端末に文字を入れるとき** は、設定（`~/.voice-input/config.toml`）の 2 行を変えます。
+終わるときは Ctrl+C を押します。自動の起動と、録音の始めと終わりの音は未対応です。
+
+**端末に文字を入れるとき** は、設定（`~/.voice-input/config.toml`）の `paste` を変えます。
 
 ```toml
-key = "pause"            # F9 のままだと、端末に余計な文字が入る。Pause キーがなければ "ctrl_r"（右 Ctrl）
 paste = "ctrl+shift+v"   # 端末の貼り付け。ふつうのアプリでは "ctrl+v"
 ```
+
+<details>
+<summary>Wayland と X11 の違い</summary>
+
+| | Wayland（Ubuntu の標準） | X11 |
+|---|---|---|
+| 録音のキー | `f1`〜`f24`、`pause`、`scroll_lock`、`insert`、`menu`、`print_screen` | `voice-input keys` で調べた名前 |
+| F9 | 使っているアプリには届かない | 端末に余計な文字が入るので、`key = "pause"` か `"ctrl_r"`（右 Ctrl）にする |
+
+- Wayland では、動いている間だけ、GNOME のカスタムショートカットに `my-voice-input` を登録します。強制終了で残ったときは、もう一度起動して終わらせるか、「設定」→「キーボード」で消してください。
+- 貼り付けのキーは、GNOME の遠隔操作の仕組みで送ります。GNOME の新しい版で変わる可能性があります（42・46・50 で確認）。
+
+</details>
 
 ## 🔐 声の扱いについて
 

@@ -21,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import wayland
 from .engine import RATE, Engine, loudness
 
 HOME = Path(os.environ.get("VOICE_INPUT_HOME") or Path.home() / ".voice-input")
@@ -174,8 +175,10 @@ class Trigger:
         self.since = 0.0
 
     def press(self, key) -> None:
-        if key_name(key) != self.key or self.down:
-            return
+        if key_name(key) == self.key and not self.down:
+            self.pressed()
+
+    def pressed(self) -> None:
         self.down = True
         if self.recording:
             self.stop()
@@ -184,10 +187,12 @@ class Trigger:
             self.on_start(self.recorder.start())
 
     def release(self, key) -> None:
-        if key_name(key) != self.key or not self.down:
-            return
+        if key_name(key) == self.key and self.down:
+            self.released(self.clock() - self.since >= HOLD_SECONDS)
+
+    def released(self, held: bool) -> None:
         self.down = False
-        if self.recording and self.clock() - self.since >= HOLD_SECONDS:
+        if self.recording and held:
             self.stop()
 
     def stop(self) -> None:
@@ -224,23 +229,30 @@ def merge_words(*texts: str) -> list[str]:
     return [f"{k}={','.join(v)}" if v else k for k, v in words.items()]
 
 
+def press_keys(keys: str) -> None:
+    if wayland.active():
+        return wayland.press(keys)
+    from pynput.keyboard import Controller, Key
+
+    k, parts = Controller(), [getattr(Key, p, p) for p in keys.split("+")]
+    for p in parts:
+        k.press(p)
+    for p in reversed(parts):
+        k.release(p)
+
+
 def paste(text: str, keys: str) -> None:
     """クリップボード経由で貼り付け、元の文字を戻す。"""
     import pyperclip
-    from pynput.keyboard import Controller, Key
 
     try:
         old = pyperclip.paste()
     except pyperclip.PyperclipException:
         old = ""
-    k, parts = Controller(), [getattr(Key, p, p) for p in keys.split("+")]
     try:
         pyperclip.copy(text)
         time.sleep(0.05)
-        for p in parts:
-            k.press(p)
-        for p in reversed(parts):
-            k.release(p)
+        press_keys(keys)
         time.sleep(0.3)  # 貼り付け先が読み終わるのを待つ
     finally:
         pyperclip.copy(old)
@@ -309,6 +321,8 @@ def show_microphones() -> None:
 
 
 def show_keys() -> None:
+    if wayland.active():
+        sys.exit(f"Wayland では調べられません。設定の key には、f1〜f24、{'、'.join(wayland.KEY_NAMES)} を書けます。")
     from pynput import keyboard
 
     print("調べたいキーを押してください（Esc で終了）。")
@@ -320,11 +334,11 @@ class Service:
     """音声入力の本体。画面つき（run）と常駐（tray）の両方から使う。"""
 
     def __init__(self, cfg: dict, say, on_state=lambda state: None, on_nothing=lambda why: None):
-        from pynput import keyboard
-
         self.cfg, self.say, self.on_state, self.on_nothing = cfg, say, on_state, on_nothing
         if not (HOME / "voice.npz").exists():
             sys.exit("声が登録されていません。先に「voice-input enroll」を実行してください。")
+        if wayland.active():
+            wayland.check()
         self.engine = make_engine(cfg)
         self.voice_time = self.words_time = None
         self.reload_voice()
@@ -332,6 +346,11 @@ class Service:
         self.engine.warm_up()
         self.jobs: queue.Queue = queue.Queue()
         self.trigger = Trigger(cfg["key"].lower(), Recorder(cfg["microphone"], self._capturing), self.jobs.put, self._stopped)
+        if wayland.active():
+            wayland.listen(self.trigger.key, self.trigger)
+            return
+        from pynput import keyboard
+
         keyboard.Listener(on_press=self.trigger.press, on_release=self.trigger.release).start()
 
     def _capturing(self) -> None:

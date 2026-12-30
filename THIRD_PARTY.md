@@ -20,7 +20,7 @@ Haas-ja-v1.5 が内蔵する話者モデル [ReDimNet2](https://github.com/Palab
 | onnxruntime | MIT |
 | sherpa-onnx, sherpa-onnx-core, flatbuffers | Apache-2.0 |
 | numpy | BSD-3-Clause ほか |
-| sounddevice, six | MIT |
+| sounddevice, six, jeepney（Linux のみ） | MIT |
 | PortAudio（sounddevice に同梱） | MIT 系 |
 | pyperclip, protobuf, pycparser | BSD |
 | pillow | MIT-CMU |
