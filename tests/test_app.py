@@ -187,3 +187,19 @@ def test_notifications_carry_the_app_name():
     got = ctypes.c_wchar_p()
     assert ctypes.windll.shell32.GetCurrentProcessExplicitAppUserModelID(ctypes.byref(got)) == 0
     assert got.value == "citruscosmos.my-voice-input"
+
+
+def test_enroll_starts_recording_before_showing_each_sentence(monkeypatch, tmp_path, capsys):
+    import numpy as np
+    sd = FakeSound(); monkeypatch.setitem(sys.modules, "sounddevice", sd); monkeypatch.setattr(app, "HOME", tmp_path)
+    voice = np.random.default_rng(0).normal(0, 0.1, 2 * app.RATE).astype("float32"); quiet = np.zeros(app.RATE, "float32")
+    monkeypatch.setattr(app.Recording, "audio", lambda self: np.concatenate([quiet, voice, quiet]))
+    got = []; asked = []
+    engine = K(enroll=lambda clips, progress: got.extend(clips) or progress(0, 0) or progress(1, 0) or [0.9] * 6, save=lambda p: None)
+    monkeypatch.setattr(app, "make_engine", lambda cfg: engine)
+    monkeypatch.setattr("builtins.input", lambda text: asked.append((text, len(sd.opened), sd.closed)))
+    app.enroll({"microphone": "", "threshold": 0.6})
+    assert len(asked) == 6 and all(o == c + 1 for _, o, c in asked)  # 文が出たときには、もう録音している
+    assert all(t in a for t, (a, *_) in zip(app.ENROLL_TEXTS, asked))
+    assert all(2 * app.RATE <= len(c) < 2.5 * app.RATE for c in got)  # 前後の無音は使わない
+    assert "解析が終わりました" in capsys.readouterr().out

@@ -5,7 +5,7 @@
   voice-input mics             どのマイクに声が届いているかを調べる
   voice-input keys             押したキーの名前を表示する（音声キーを調べる）
   voice-input                  この画面で音声入力を始める
-  voice-input autostart on     ログイン時に、画面なしで自動で起動する（off でやめる。Windows）
+  voice-input autostart on     ログイン時に、画面なしで自動で起動する（off でやめる）
   voice-input-tray             画面なしで常駐する
 """
 from __future__ import annotations
@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 
 from . import wayland
-from .engine import RATE, Engine, loudness
+from .engine import RATE, Engine, loudness, phrases
 
 HOME = Path(os.environ.get("VOICE_INPUT_HOME") or Path.home() / ".voice-input")
 DEFAULT_CONFIG = """\
@@ -281,23 +281,42 @@ def clip_problem(x: np.ndarray) -> str:
     return "声が届いていません" if loudness(x) < -55 else ""
 
 
+def trim(x: np.ndarray) -> np.ndarray:
+    """読み始める前と、読み終わったあとの無音を落とす。"""
+    spans = phrases(x)
+    return x[spans[0][0] : spans[-1][1]] if spans else x
+
+
+def show_progress(done: float, left: float) -> None:
+    """声の解析の進み具合（0〜1）と、残りの秒数の見込み。"""
+    if not sys.stdout.isatty():
+        if done in (0, 1):
+            print("声を解析しています…" if not done else "解析が終わりました。", flush=True)
+        return
+    bar = "#" * int(done * 20)
+    note = "完了" if done == 1 else f"残り 約 {left:.0f} 秒" if left >= 1 else "もう少しです"
+    print(f"\r声を解析しています [{bar:-<20}] {done:4.0%}  {note}        ", end="\n" if done == 1 else "", flush=True)
+
+
 def enroll(cfg: dict) -> None:
     engine, rec, clips = make_engine(cfg), Recorder(cfg["microphone"]), []
-    print("ほかの人の声や動画の音がない状態で、文を 1 つずつ読んでください。録音は保存しません。")
+    print("ほかの人の声や動画の音がない状態で行ってください。録音は保存しません。")
+    print("文が出たら、そのまま声に出して読み、読み終わったら Enter を押してください（全部で 6 つ）。")
     for i, text in enumerate(ENROLL_TEXTS, 1):
         while True:
-            input(f"\n[{i}/{len(ENROLL_TEXTS)}] {text}\n  Enter で録音を始めます ")
-            clip = rec.start()
+            clip = rec.start()  # 音が届き始めてから文を出すので、出たらすぐ読んでよい
             if not clip.ready.wait(5) or clip.error:
                 sys.exit(clip.error or NO_SOUND + "。直らなければ「voice-input mics」で確かめてください。")
-            input("  読み終わったら Enter ")
+            input(f"\n[{i}/{len(ENROLL_TEXTS)}] {text}\n  ● 録音中です。読み終わったら Enter ")
             rec.close()
-            why = clip_problem(clip.audio())
+            voice = trim(clip.audio())
+            why = clip_problem(voice)
             if not why:
                 break
             print(f"  {why}（マイク: {clip.device}）。もう一度読んでください。続くときは Ctrl+C でやめ、「voice-input mics」で確かめてください。")
-        clips.append(clip.audio())
-    scores = engine.enroll(clips)
+        clips.append(voice)
+    print()
+    scores = engine.enroll(clips, show_progress)
     engine.save(HOME / "voice.npz")
     print("\n登録しました。録音ごとの声の近さ:", " ".join(f"{s:.2f}" for s in scores))
     if min(scores) < cfg["threshold"]:
@@ -330,15 +349,21 @@ def show_keys() -> None:
         li.join()
 
 
+def check_ready(cfg: dict) -> None:
+    """始められない状態なら、理由と直し方を示して終わる。"""
+    if not (HOME / "voice.npz").exists():
+        sys.exit("声が登録されていません。先に「voice-input enroll」を実行してください。")
+    if wayland.active():
+        wayland.check()
+        wayland.gnome_key(cfg["key"].lower())
+
+
 class Service:
     """音声入力の本体。画面つき（run）と常駐（tray）の両方から使う。"""
 
     def __init__(self, cfg: dict, say, on_state=lambda state: None, on_nothing=lambda why: None):
         self.cfg, self.say, self.on_state, self.on_nothing = cfg, say, on_state, on_nothing
-        if not (HOME / "voice.npz").exists():
-            sys.exit("声が登録されていません。先に「voice-input enroll」を実行してください。")
-        if wayland.active():
-            wayland.check()
+        check_ready(cfg)
         self.engine = make_engine(cfg)
         self.voice_time = self.words_time = None
         self.reload_voice()
@@ -427,6 +452,7 @@ def only_one() -> socket.socket:
 
 
 def run(cfg: dict) -> None:
+    wayland.exit_on_signals()
     lock = only_one()
     service = Service(cfg, lambda info, text="": print(f"  {text}  {info}" if text else info, flush=True))
     print(f"準備ができました。{cfg['key']} を短く押すと開始、もう一度押すと停止です。")
