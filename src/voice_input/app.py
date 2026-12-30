@@ -40,6 +40,8 @@ threads = 4
 """
 HOLD_SECONDS = 0.4  # これより長く押したら「押している間だけ」とみなす
 MAX_SECONDS = 300
+SILENT_SECONDS = 5  # 録音を始めてこの秒数、音が 1 つも届かなければやめる
+NO_SOUND = "マイクから音が届いていません。マイクや受信機を挿し直してください"
 ENROLL_SECONDS = 1.5  # 登録の録音に必要な長さ
 BUILTIN_WORDS = Path(__file__).with_name("words-default.txt").read_text(encoding="utf-8")
 DEFAULT_WORDS = """\
@@ -200,8 +202,9 @@ def process(engine: Engine, rec: Recording, on_limit=lambda: None):
     while not rec.done.wait(0.1):
         audio = rec.audio()
         utt.feed(audio)
-        # マイクを開けなかった、または止め忘れ（音が届かないこともあるので、時間でも見る）
-        if rec.error or max(len(audio) / RATE, time.monotonic() - started) > MAX_SECONDS:
+        seconds = time.monotonic() - started
+        # マイクを開けなかった、開けたのに音が届かない（話しても無駄になるので早く知らせる）、または止め忘れ
+        if rec.error or (not len(audio) and seconds > SILENT_SECONDS) or max(len(audio) / RATE, seconds) > MAX_SECONDS:
             on_limit()
     released = time.perf_counter()
     audio = rec.audio()
@@ -274,7 +277,7 @@ def enroll(cfg: dict) -> None:
             input(f"\n[{i}/{len(ENROLL_TEXTS)}] {text}\n  Enter で録音を始めます ")
             clip = rec.start()
             if not clip.ready.wait(5) or clip.error:
-                sys.exit(clip.error or "マイクから音が届いていません。「voice-input mics」で確かめてください。")
+                sys.exit(clip.error or NO_SOUND + "。直らなければ「voice-input mics」で確かめてください。")
             input("  読み終わったら Enter ")
             rec.close()
             why = clip_problem(clip.audio())
@@ -379,7 +382,7 @@ class Service:
             self.reload_words()
             r, seconds, wait = process(self.engine, rec, self.trigger.stop)
             if r.reason:
-                why = rec.error or ("マイクから音が届いていません" if seconds == 0 else r.reason)
+                why = rec.error or (NO_SOUND if seconds == 0 else r.reason)
                 level = f"{loudness(rec.audio()):.0f} dB" if seconds else "音なし"
                 self.say(f"  （{why}。{seconds:.1f} 秒の声、{level}、声の近さ {r.similarity:.2f}、マイク: {rec.device}）")
                 self.on_nothing(f"{why}（{seconds:.1f} 秒の声、声の近さ {r.similarity:.2f}）")
