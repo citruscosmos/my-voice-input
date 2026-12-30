@@ -19,6 +19,9 @@ import threading
 import time
 from pathlib import Path
 
+from . import linux_keys
+from .linux_keys import gsettings
+
 MEDIA_KEYS = "org.gnome.settings-daemon.plugins.media-keys"
 SHORTCUT = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/my-voice-input/"
 KEYBOARD = "org.gnome.desktop.peripherals.keyboard"
@@ -42,15 +45,14 @@ def check() -> None:
 
 def gnome_key(name: str) -> str:
     """設定ファイルのキーの名前を、GNOME の名前にする。"""
+    mods, last = linux_keys.split(name)
+    if mods:
+        return "".join(linux_keys.MODS[m] for m in sorted(mods)) + (last if len(last) == 1 else gnome_key(last))
     if name[:1] == "f" and name[1:].isdigit():
         return name.upper()
     if name in KEY_NAMES:
         return KEY_NAMES[name]
-    sys.exit(f"Wayland では、録音のキーに {name} を使えません。設定の key を f1〜f24、{'、'.join(KEY_NAMES)} のどれかにしてください。")
-
-
-def gsettings(*args: str) -> str:
-    return subprocess.run(["gsettings", *args], check=True, capture_output=True, text=True).stdout.strip()
+    sys.exit(f"Wayland では、録音のキーに {name} を使えません。設定の key を f1〜f24、{'、'.join(KEY_NAMES)} のどれか、または super+h のような組み合わせにしてください。")
 
 
 def shortcuts() -> list[str]:
