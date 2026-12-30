@@ -7,23 +7,21 @@ Wayland では、アプリがほかのアプリのキーを読んだり送った
 """
 from __future__ import annotations
 
-import ast
-import atexit
 import os
 import select
 import shutil
 import signal
-import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
 
-from . import linux_keys
-from .linux_keys import gsettings
+from . import ulanzi
+from .ulanzi import gsettings, values
 
 MEDIA_KEYS = "org.gnome.settings-daemon.plugins.media-keys"
 SHORTCUT = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/my-voice-input/"
+ULANZI = SHORTCUT[:-1] + "-ulanzi/"  # Ulanzi デバイスモードの Super+H
 KEYBOARD = "org.gnome.desktop.peripherals.keyboard"
 REMOTE = "org.gnome.Mutter.RemoteDesktop"
 KEYSYMS = {"ctrl": 0xFFE3, "shift": 0xFFE1, "alt": 0xFFE9, "insert": 0xFF63, "enter": 0xFF0D}
@@ -45,19 +43,15 @@ def check() -> None:
 
 def gnome_key(name: str) -> str:
     """設定ファイルのキーの名前を、GNOME の名前にする。"""
-    mods, last = linux_keys.split(name)
-    if mods:
-        return "".join(linux_keys.MODS[m] for m in sorted(mods)) + (last if len(last) == 1 else gnome_key(last))
     if name[:1] == "f" and name[1:].isdigit():
         return name.upper()
     if name in KEY_NAMES:
         return KEY_NAMES[name]
-    sys.exit(f"Wayland では、録音のキーに {name} を使えません。設定の key を f1〜f24、{'、'.join(KEY_NAMES)} のどれか、または super+h のような組み合わせにしてください。")
+    sys.exit(f"Wayland では、録音のキーに {name} を使えません。設定の key を f1〜f24、{'、'.join(KEY_NAMES)} のどれかにしてください。")
 
 
 def shortcuts() -> list[str]:
-    value = gsettings("get", MEDIA_KEYS, "custom-keybindings")
-    return ast.literal_eval(value.removeprefix("@as "))
+    return values(gsettings("get", MEDIA_KEYS, "custom-keybindings"))
 
 
 class Taps:
@@ -95,12 +89,26 @@ def pipe_path() -> Path:
 
 def forget() -> None:
     """録音のキーの登録を消す。登録していなければ何もしない。"""
-    if not active() or not pipe_path().exists():
+    if not ulanzi.available():
         return
     pipe_path().unlink(missing_ok=True)
-    gsettings("set", MEDIA_KEYS, "custom-keybindings", str([p for p in shortcuts() if p != SHORTCUT]))
-    gsettings("reset-recursively", f"{MEDIA_KEYS}.custom-keybinding:{SHORTCUT}")
-    time.sleep(1)  # 消える前に元の割り当て（linux_keys.restore）を戻すと、重なったとみなされて効かなくなる
+    now = shortcuts()
+    mine = [p for p in now if p in (SHORTCUT, ULANZI)]
+    if not mine:
+        return
+    gsettings("set", MEDIA_KEYS, "custom-keybindings", str([p for p in now if p not in mine]))
+    for p in mine:
+        gsettings("reset-recursively", f"{MEDIA_KEYS}.custom-keybinding:{p}")
+    if ULANZI in mine:
+        time.sleep(1)  # 消える前に Super+H の元の割り当てを戻すと、重なったとみなされて効かなくなる
+
+
+def register(keys: dict[str, str], command: str) -> None:
+    """GNOME のカスタムショートカットに登録する。keys は、登録の場所とキー。"""
+    for path, key in keys.items():
+        for k, v in (("name", "my-voice-input"), ("binding", key), ("command", command)):
+            gsettings("set", f"{MEDIA_KEYS}.custom-keybinding:{path}", k, v)
+    gsettings("set", MEDIA_KEYS, "custom-keybindings", str([p for p in shortcuts() if p not in keys] + list(keys)))
 
 
 def exit_on_signals() -> None:
@@ -111,17 +119,14 @@ def exit_on_signals() -> None:
 
 
 def listen(name: str, trigger) -> None:
-    """録音のキーを GNOME に登録し、押されたら trigger に伝える。終わるときに登録を消す。"""
+    """録音のキーを GNOME に登録し、押されたら trigger に伝える。"""
     key, pipe = gnome_key(name), pipe_path()
     pipe.unlink(missing_ok=True)
     os.mkfifo(pipe, 0o600)
     fd = os.open(pipe, os.O_RDWR | os.O_NONBLOCK)
 
-    atexit.register(forget)
-    for k, v in (("name", "my-voice-input"), ("binding", key),
-                 ("command", f"""sh -c 'test -p "{pipe}" && echo 1<>"{pipe}"'""")):
-        gsettings("set", f"{MEDIA_KEYS}.custom-keybinding:{SHORTCUT}", k, v)
-    gsettings("set", MEDIA_KEYS, "custom-keybindings", str([p for p in shortcuts() if p != SHORTCUT] + [SHORTCUT]))
+    register({SHORTCUT: key} | ({ULANZI: ulanzi.KEY} if trigger.super_h else {}),
+             f"""sh -c 'test -p "{pipe}" && echo 1<>"{pipe}"'""")
     taps = Taps(trigger, *(int(gsettings("get", KEYBOARD, k).split()[-1]) / 1000 for k in ("delay", "repeat-interval")))
 
     def watch() -> None:
