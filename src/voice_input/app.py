@@ -7,6 +7,7 @@
   voice-input                  この画面で音声入力を始める
   voice-input autostart on     ログイン時に、画面なしで自動で起動する（off でやめる）
   voice-input-tray             画面なしで常駐する
+  voice-input version          今の版と、更新の内容が載っている場所を表示する
 """
 from __future__ import annotations
 
@@ -22,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import ulanzi, wayland
+from . import RELEASES, ulanzi, version, wayland
 from .engine import RATE, Engine, loudness, phrases
 
 HOME = Path(os.environ.get("VOICE_INPUT_HOME") or Path.home() / ".voice-input")
@@ -530,6 +531,8 @@ def main() -> None:
             show_keys()
         elif cmd in ("run", "enroll"):
             {"run": run, "enroll": enroll}[cmd](load_config())
+        elif cmd in ("version", "--version"):
+            print(f"my-voice-input {version()}\n更新の内容: {RELEASES}")
         elif cmd in ("help", "-h", "--help"):
             print(__doc__)
         else:

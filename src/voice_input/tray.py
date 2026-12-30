@@ -8,7 +8,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import wayland
+from . import RELEASES, version, wayland
 from .app import HOME, Service, check_ready, give_back, load_config, only_one
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -93,7 +93,7 @@ def picture(color: str):
     return im
 
 
-def open_file(path: Path) -> None:
+def open_file(path: Path | str) -> None:
     os.startfile(path) if sys.platform == "win32" else subprocess.Popen(["xdg-open", str(path)])
 
 
@@ -158,6 +158,7 @@ def main() -> None:
         ("用語を編集", lambda: open_file(HOME / "words.txt")),
         ("設定を編集（起動し直すと反映）", lambda: open_file(HOME / "config.toml")),
         ("記録を見る", lambda: open_file(HOME / "log.txt")),
+        (f"更新の内容を見る（今の版は {version()}）", lambda: open_file(RELEASES)),
         ("終了", lambda: icon.stop()),
     ])
     try:

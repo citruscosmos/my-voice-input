@@ -126,6 +126,10 @@ Settings, vocabulary, voice features and models are in `C:\Users\<you>\.voice-in
 
 `voice-input mics` shows which microphone hears you, and `voice-input keys` shows key names for the `key` setting.
 
+## 🆕 New versions
+
+The [changelog](CHANGELOG.md) and the [releases](https://github.com/citruscosmos/my-voice-input/releases) (in Japanese) say what changed in each version and who should update. `voice-input version` shows the version you have. The app never checks for updates by itself; to be notified, choose Watch → Custom → Releases on GitHub.
+
 ## Ulanzi Vibe Key AU05
 
 The AU05 lets you press a key and talk. With this app, only your own voice gets in, one voice key does both short presses (start / stop) and long presses (record while held), and you are notified if no sound arrives for five seconds.
