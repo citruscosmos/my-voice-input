@@ -8,8 +8,8 @@ import threading
 import time
 from pathlib import Path
 
-from . import linux_keys, wayland
-from .app import FREED, HOME, Service, check_ready, load_config, only_one
+from . import wayland
+from .app import HOME, Service, check_ready, give_back, load_config, only_one
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 NAME = "VoiceInput"
@@ -165,7 +165,7 @@ def main() -> None:
     except Exception as e:
         log(f"止まりました: {type(e).__name__}: {e}")
     finally:
-        wayland.forget()
-        linux_keys.restore(HOME / FREED)
+        if sys.platform == "linux":
+            give_back()
         lock.close()
         os._exit(0)  # 録音とキーの見張りを残さず終える

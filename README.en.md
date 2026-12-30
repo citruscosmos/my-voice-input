@@ -63,7 +63,7 @@ Find speech-to-text errors in my conversation history and turn them into vocabul
 
 The app itself sends nothing out, but **whatever the agent reads is sent to that agent's service**. Limit the folders if some conversations should stay private.
 
-Settings, vocabulary, voice features and models are in `C:\Users\<you>\.voice-input`. **With an Ulanzi Vibe Key AU05:** assign F9 to its voice key in Ulanzi Studio. If you already use F9 for something else, set another key as `key` in the settings, restart the app, and assign the same key in Ulanzi Studio. On Linux my AU05 sends `Super+H` instead (GNOME minimizes the window); set `key = "super+h"` in `~/.voice-input/config.toml`. While the app runs, it takes that shortcut away from GNOME and gives it back on exit.
+Settings, vocabulary, voice features and models are in `C:\Users\<you>\.voice-input`. **With an Ulanzi Vibe Key AU05:** assign F9 to its voice key in Ulanzi Studio. If you already use F9 for something else, set another key as `key` in the settings, restart the app, and assign the same key in Ulanzi Studio. On Linux my AU05 sends `Super+H` instead (GNOME minimizes the window); add `ulanzi = true` to `~/.voice-input/config.toml` to record with `Super+H` as well as `key`. While the app runs, it takes that shortcut away from GNOME and gives it back on exit.
 
 `voice-input mics` shows which microphone hears you, and `voice-input keys` shows key names for the `key` setting.
 

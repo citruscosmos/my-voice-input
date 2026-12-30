@@ -149,6 +149,7 @@ systemd=システムディー,システムd
 | 項目 | 内容 |
 |---|---|
 | `key` | 録音のキー。名前は `voice-input keys` を実行してキーを押すと分かる |
+| `ulanzi` | Ulanzi デバイスモード（Linux だけ）。`true` にすると、`key` に加えて `Super+H` でも録音する |
 | `microphone` | 使うマイクの名前の一部。空なら Windows の既定のマイク 1 つだけを使う |
 | `threshold` | 声の近さのしきい値。他人の声が入るなら上げ、自分の声が捨てられるなら下げる（0.05 ずつ） |
 | `sound` | 録音の始めと終わりの音。止めるなら `false` |
@@ -169,13 +170,13 @@ F9 をほかのことに使っているときは、別のキーにそろえま�
 1. このアプリの設定の `key` を、使っていないキー（例: `key = "f8"`）に変え、アイコンを終了して `voice-input-tray` で起動し直します。
 2. Ulanzi Studio で、音声キーの割り当ても同じキーに変えます。
 
-**Linux で使うとき:** 作者の AU05 では、Windows で F9 にした音声キーが、Linux では `Super+H`（Windows の Win+H）になりました。Ubuntu では「ウィンドウを最小化」のキーなので、押すとウィンドウが隠れます。設定（`~/.voice-input/config.toml`）を次のように変え、起動し直すと、そのまま録音のキーとして使えます。
+**Linux で使うとき（Ulanzi デバイスモード）:** 作者の AU05 では、Windows で F9 にした音声キーが、Linux では `Super+H`（Windows の Win+H）になりました。Ubuntu では「ウィンドウを最小化」のキーなので、押すとウィンドウが隠れます。設定（`~/.voice-input/config.toml`）に次の行を書き、起動し直すと、AU05 の音声キーで録音できます。
 
 ```toml
-key = "super+h"
+ulanzi = true
 ```
 
-動いている間だけ、Ubuntu 側の `Super+H` の割り当てを外し、終わると元に戻します。
+`key`（最初は F9）は、そのまま使えます。Ubuntu 側の `Super+H` の割り当ては、動いている間だけ外し、終わると元に戻します。
 
 ## 🩹 うまくいかないとき
 
@@ -247,7 +248,7 @@ paste = "ctrl+shift+v"   # 端末の貼り付け。ふつうのアプリでは "
 
 | | Wayland（Ubuntu の標準） | X11 |
 |---|---|---|
-| 録音のキー | `f1`〜`f24`、`pause`、`scroll_lock`、`insert`、`menu`、`print_screen`、`super+h` のような組み合わせ | `voice-input keys` で調べた名前と、その組み合わせ |
+| 録音のキー | `f1`〜`f24`、`pause`、`scroll_lock`、`insert`、`menu`、`print_screen` | `voice-input keys` で調べた名前 |
 | F9 | 使っているアプリには届かない | 端末に余計な文字が入るので、`key = "pause"` か `"ctrl_r"`（右 Ctrl）にする |
 
 - Wayland では、動いている間だけ、GNOME のカスタムショートカットに `my-voice-input` を登録します。強制終了で残ったときは、もう一度起動して終わらせるか、「設定」→「キーボード」で消してください。
