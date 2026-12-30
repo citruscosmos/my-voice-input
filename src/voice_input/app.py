@@ -23,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import RELEASES, ulanzi, version, wayland
+from . import RELEASES, mac, ulanzi, version, wayland
 from .engine import RATE, Engine, loudness, phrases
 
 HOME = Path(os.environ.get("VOICE_INPUT_HOME") or Path.home() / ".voice-input")
@@ -45,10 +45,13 @@ threads = 4
 """
 if sys.platform == "linux":  # 端末にも、ブラウザーなどにも入るキーを、最初の設定にする
     DEFAULT_CONFIG = DEFAULT_CONFIG.replace('paste = "ctrl+v"', 'paste = "ctrl+shift+v"')
+elif mac.active():
+    DEFAULT_CONFIG = DEFAULT_CONFIG.replace('paste = "ctrl+v"', 'paste = "cmd+v"')
 FREED = HOME / "freed-shortcuts.json"  # 動いている間だけ外した、GNOME のショートカット
 HOLD_SECONDS = 0.4  # これより長く押したら「押している間だけ」とみなす
 MAX_SECONDS = 300
 SILENT_SECONDS = 5  # 録音を始めてこの秒数、音が 1 つも届かなければやめる
+NO_MIC_PERMISSION = "マイクの音が無音です。「システム設定」→「プライバシーとセキュリティ」→「マイク」で、このアプリ（ターミナルで使うときはターミナル）がオンかを確かめ、オンにしたら起動し直してください"
 NO_SOUND = "マイクから音が届いていません。マイクや受信機を挿し直してください"
 ENROLL_SECONDS = 1.5  # 登録の録音に必要な長さ
 BUILTIN_WORDS = Path(__file__).with_name("words-default.txt").read_text(encoding="utf-8")
@@ -258,6 +261,8 @@ def merge_words(*texts: str) -> list[str]:
 def press_keys(keys: str) -> None:
     if wayland.active():
         return wayland.press(keys)
+    if mac.active():
+        return mac.press_keys(keys)
     from pynput.keyboard import Controller, Key
 
     k, parts = Controller(), [getattr(Key, p, p) for p in keys.split("+")]
@@ -271,6 +276,8 @@ def paste(text: str, keys: str) -> None:
     """クリップボード経由で貼り付け、元の文字を戻す。"""
     import pyperclip
 
+    if mac.active():
+        os.environ["LC_ALL"] = "en_US.UTF-8"  # ないと、pbcopy・pbpaste が日本語を化けさせる
     try:
         old = pyperclip.paste()
     except pyperclip.PyperclipException:
@@ -368,6 +375,14 @@ def show_microphones() -> None:
 def show_keys() -> None:
     if wayland.active():
         sys.exit(f"Wayland では調べられません。設定の key には、f1〜f24、{'、'.join(wayland.KEY_NAMES)} を書けます。")
+    if mac.active():
+        if not mac.allowed(ask=True):
+            print(mac.PERMISSION.format("ターミナル"), flush=True)
+        done = threading.Event()
+        print("調べたいキーを押してください（Esc で終了）。", flush=True)
+        mac.start_listening(lambda k: print(" ", k.name, flush=True) or (done.set() if k.name == "esc" else None), lambda k: None)
+        done.wait()
+        return
     from pynput import keyboard
 
     print("調べたいキーを押してください（Esc で終了）。")
@@ -382,6 +397,8 @@ def check_ready(cfg: dict) -> None:
     if wayland.active():
         wayland.check()
         wayland.gnome_key(cfg["key"].lower())
+    if mac.active():
+        mac.check_key(cfg["key"].lower())
 
 
 def give_back() -> None:
@@ -413,6 +430,11 @@ class Service:
                 say("Ulanzi デバイスモードは、GNOME（Ubuntu の標準の画面）だけで使えます。")
         if wayland.active():
             wayland.listen(self.trigger.key, self.trigger)
+            return
+        if mac.active():
+            if not mac.allowed(ask=True):
+                say(mac.PERMISSION.format(mac.APP_NAME if mac.in_app() else "ターミナル") + "オンにすると、そのまま使えます。")
+            mac.start_listening(self.trigger.press, self.trigger.release, self.trigger.key, say)
             return
         if self.trigger.super_h:
             wayland.register({wayland.ULANZI: ulanzi.KEY}, "true")  # アプリに「h」が届かないようにする。押されたことは下で知る
@@ -479,6 +501,8 @@ class Service:
             r, seconds, wait = process(self.engine, rec, self.trigger.stop)
             if r.reason:
                 why = rec.error or (NO_SOUND if seconds == 0 else r.reason)
+                if mac.active() and seconds and not rec.audio().any():  # 許可がないと、macOS は無音を渡す
+                    why = NO_MIC_PERMISSION
                 level = f"{loudness(rec.audio()):.0f} dB" if seconds else "音なし"
                 self.say(f"  （{why}。{seconds:.1f} 秒の声、{level}、声の近さ {r.similarity:.2f}、マイク: {rec.device}）")
                 self.on_nothing(f"{why}（{seconds:.1f} 秒の声、声の近さ {r.similarity:.2f}）")

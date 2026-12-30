@@ -8,14 +8,14 @@ import threading
 import time
 from pathlib import Path
 
-from . import RELEASES, version, wayland
-from .app import HOME, Service, check_ready, give_back, load_config, only_one
+from . import RELEASES, mac, version, wayland
+from .app import HOME, Recorder, Service, check_ready, give_back, load_config, only_one
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 NAME = "VoiceInput"
 APP_ID = "citruscosmos.my-voice-input"  # Windows がアプリを見分ける名前
 APP_NAME = "my-voice-input"
-STAY = "--stay"  # Linux で、端末と切り離したあとの自分に付ける印
+STAY = "--stay"  # Linux と macOS で、端末と切り離したあとの自分に付ける印
 COLORS = {"loading": "#4a90d9", "ready": "#8a8a8a", "recording": "#e02020", "working": "#e0b020"}
 LABELS = {"loading": "準備中", "ready": "待機中", "recording": "録音中", "working": "文字にしています"}
 
@@ -31,8 +31,12 @@ def tray_program() -> Path:
 def set_autostart(on: bool) -> None:
     if sys.platform == "linux":
         return autostart_linux(on)
+    if mac.active():
+        if on:
+            mac.make_app(tray_program(), picture(COLORS["loading"]))
+        return mac.autostart(on)
     if sys.platform != "win32":
-        sys.exit("自動の起動は、Windows と Linux だけに対応しています。")
+        sys.exit("自動の起動は、Windows・macOS・Linux だけに対応しています。")
     import winreg
 
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
@@ -94,7 +98,12 @@ def picture(color: str):
 
 
 def open_file(path: Path | str) -> None:
-    os.startfile(path) if sys.platform == "win32" else subprocess.Popen(["xdg-open", str(path)])
+    if sys.platform == "win32":
+        os.startfile(path)
+    elif mac.active():  # .toml は開くアプリが決まっていないので、ファイルはテキストエディットで開く
+        subprocess.Popen(["/usr/bin/open", *(["-t"] if isinstance(path, Path) else []), str(path)])
+    else:
+        subprocess.Popen(["xdg-open", str(path)])
 
 
 def make_icon(image, title: str, items: list):
@@ -108,19 +117,33 @@ def make_icon(image, title: str, items: list):
 
 
 def start_in_background() -> None:
-    """Linux: 始められるかを端末で確かめてから、端末と切り離して動かす。"""
+    """Linux と macOS: 始められるかを端末で確かめてから、端末と切り離して動かす。"""
     cfg = load_config()
     check_ready(cfg)
     only_one().close()
+    if mac.active():
+        mac.make_app(tray_program(), picture(COLORS["loading"]))
+        mac.open_app()
+        print("常駐を始めました。画面の右上のマイクのアイコンが、灰色になれば使えます（ターミナルは閉じて構いません）。")
+        print("はじめて使うときは、macOS から 2 つの許可を求められます。\n  1. アクセシビリティ: 「システム設定」を開き、my-voice-input をオンにする\n  2. マイク: 「許可」を押す")
+        print("終わるときは、アイコンのメニューの「終了」を選びます。")
+        return
     subprocess.Popen([tray_program(), STAY], start_new_session=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print("常駐を始めました。画面の右上のマイクのアイコンが、灰色になれば使えます（端末は閉じて構いません）。")
     print("終わるときは、アイコンのメニューの「終了」を選びます。")
 
 
+def ask_microphone() -> None:
+    """macOS のマイクの許可を、最初の録音のときではなく、始めたときに求めさせる。"""
+    rec = Recorder()
+    rec.start().ready.wait(5)
+    rec.close()
+
+
 def main() -> None:
     HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if sys.platform == "linux" and STAY not in sys.argv:
+    if (sys.platform == "linux" or mac.active()) and STAY not in sys.argv:
         return start_in_background()
     if sys.stdout is None:  # 画面のない実行ファイルでは、表示の先がない
         sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
@@ -136,24 +159,37 @@ def main() -> None:
         log(f"通知の名前を登録できませんでした: {e}")
     icons = {k: picture(c) for k, c in COLORS.items()}
 
-    def state(name: str) -> None:
+    on_screen = mac.on_main if mac.active() else lambda work, *args: work(*args)
+
+    def show(name: str) -> None:
         icon.icon, icon.title = icons[name], f"音声入力: {LABELS[name]}"
+        icon.visible = True
+
+    def state(name: str) -> None:
+        on_screen(show, name)
+
+    def notify(text: str, title: str) -> None:
+        icon.notify(text, f"{APP_NAME}: {title}" if mac.active() else title)  # macOS では送り主の名前を変えられない
 
     def work(icon) -> None:
-        icon.visible = True
+        state("loading")
         try:
-            service = Service(load_config(), log, state, lambda why: icon.notify(why, "文字を入力しませんでした"))
+            service = Service(load_config(), log, state, lambda why: notify(why, "文字を入力しませんでした"))
+            if mac.active():
+                ask_microphone()
         except (Exception, SystemExit) as e:
             log(f"始められませんでした: {e}")
-            icon.notify(str(e), "音声入力を始められませんでした")
+            notify(str(e), "音声入力を始められませんでした")
             time.sleep(10)
-            icon.stop()
+            on_screen(icon.stop)
             return
         state("ready")
         log("準備ができました")
         while True:
             service.step()
 
+    if mac.active():
+        mac.hide_from_dock()
     icon = make_icon(icons["loading"], "音声入力: 準備中", [
         ("用語を編集", lambda: open_file(HOME / "words.txt")),
         ("設定を編集（起動し直すと反映）", lambda: open_file(HOME / "config.toml")),

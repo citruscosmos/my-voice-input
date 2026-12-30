@@ -1,6 +1,6 @@
 [project]
 name = "my-voice-input"
-version = "0.8.1"
+version = "0.9.0"
 description = "登録した人の声だけを、手元の CPU で文字にする音声入力 / Local, CPU-only Japanese dictation that types only your voice"
 readme = "README.md"
 license = "MIT"
@@ -9,8 +9,9 @@ requires-python = ">=3.12,<3.14"
 dependencies = [
   # uv tool install は uv.lock を使わないので、試した版をここで決める
   "numpy==2.6.0", "onnxruntime==1.32.0", "sherpa-onnx==2.0.4", "sounddevice==0.5.6",
-  "pynput==1.8.2", "pyperclip==1.11.0", "pystray==0.19.5; sys_platform != 'linux'", "pillow==13.0.0",
+  "pynput==1.8.2; sys_platform != 'darwin'", "pyperclip==1.11.0", "pystray==0.19.5; sys_platform != 'linux'", "pillow==13.0.0",
   "jeepney==0.9.0; sys_platform == 'linux'",
+  "pyobjc-framework-quartz==13.1; sys_platform == 'darwin'", "pyobjc-framework-applicationservices==13.1; sys_platform == 'darwin'",
 ]
 
 [project.urls]
