@@ -50,11 +50,12 @@ def autostart_linux(on: bool) -> None:
     if not on:
         return path.unlink(missing_ok=True)
     path.parent.mkdir(parents=True, exist_ok=True)
+    # 端末がないので、常駐する側を直接起動する。始められないときは、通知と記録で知らせる
     path.write_text(f'''[Desktop Entry]
 Type=Application
 Name={APP_NAME}
 Comment=登録した人の声だけを文字にする音声入力
-Exec="{tray_program()}"
+Exec="{tray_program()}" {STAY}
 Icon=audio-input-microphone
 Terminal=false
 ''', encoding="utf-8")

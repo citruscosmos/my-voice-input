@@ -224,6 +224,8 @@ Ubuntu の標準の画面（GNOME）で使えます。Wayland と X11 のどち�
 
 `voice-input-tray` は端末から切り離して動くので、始めたら端末を閉じて構いません。画面の右上にマイクのアイコンが出て、灰色になれば使えます。用語や設定の編集と終了は、アイコンのメニューから行います。
 
+更新するときは、アイコンを終了してから `uv tool upgrade my-voice-input`、`voice-input install`、`voice-input-tray` の順に実行します。
+
 端末で様子を見ながら使うときは、アイコンを終了して `voice-input` を実行します（終わるときは Ctrl+C）。録音の始めと終わりの音は未対応です。
 
 **端末に文字を入れるとき** は、設定（`~/.voice-input/config.toml`）の `paste` を変えます。

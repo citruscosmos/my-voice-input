@@ -47,5 +47,5 @@ def test_autostart_file(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path)); exe = tmp_path / "voice-input-tray"; exe.touch()
     monkeypatch.setattr(sys, "argv", [str(tmp_path / "voice-input")])
     tray.set_autostart(True); f = tmp_path / "autostart/my-voice-input.desktop"
-    assert f'Exec="{exe}"' in f.read_text(encoding="utf-8")
+    assert f'Exec="{exe}" --stay' in f.read_text(encoding="utf-8")
     tray.set_autostart(False); tray.set_autostart(False); assert not f.exists()

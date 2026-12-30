@@ -19,7 +19,7 @@ I talk to AI agents through an [Ulanzi Vibe Key AU05](https://www.ulanzi.com/en-
 - 📚 **Custom vocabulary.** Register how a term is read and how it should be written.
 - ⌨️ **Any app** that accepts paste.
 
-> 🚧 Prototype, developed on one Windows 11 PC with one voice. On Linux, recording and typing were confirmed on one real Ubuntu PC; the full flow, including the tray icon, was tested on Ubuntu 22.04, 24.04 and 26.04 (GNOME on Wayland) with a virtual display and microphone. macOS is not supported. Messages and settings are in Japanese.
+> 🚧 Prototype, developed on one Windows 11 PC with one voice. On Linux, recording and typing were confirmed on one real Ubuntu PC; the full flow, including the tray icon, was tested on Ubuntu 22.04, 24.04 and 26.04 (GNOME on Wayland, plus X11 on 22.04 and 24.04) with a virtual display and microphone. macOS is not supported. Messages and settings are in Japanese.
 
 ## 🚀 Install (Windows 10 / 11)
 
@@ -41,6 +41,8 @@ voice-input enroll         # read six Japanese sentences aloud
 voice-input autostart on   # optional: start at login
 voice-input-tray           # start now, in the notification area
 ```
+
+On Ubuntu, run `sudo apt install build-essential python3-dev xclip wl-clipboard libportaudio2` and install uv, then use the same `uv` and `voice-input` commands.
 
 ## 🎤 Use
 
