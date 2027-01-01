@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import atexit
+import collections
 import os
 import queue
 import socket
@@ -25,6 +26,7 @@ import numpy as np
 
 from . import RELEASES, mac, ulanzi, version, wayland
 from .engine import RATE, Engine, loudness, phrases
+from .terms import merge_words
 
 HOME = Path(os.environ.get("VOICE_INPUT_HOME") or Path.home() / ".voice-input")
 DEFAULT_CONFIG = """\
@@ -58,7 +60,8 @@ BUILTIN_WORDS = Path(__file__).with_name("words-default.txt").read_text(encoding
 DEFAULT_WORDS = """\
 # 自分の用語。1 行に 1 語、「表記=読み,読み」。保存すると次の録音から反映される。
 # 直らない語は、実際に出た間違った文字（例: システムd）も読みに足す。普通に使う言葉は足さない。
-# よくある開発の用語は最初から入っている（アプリの voice_input/words-default.txt）。
+# よくある開発の用語は最初から入っている（アプリの voice_input/words-default.txt）。使わないものは「-表記」と書く。
+# アイコンのメニューの「用語を直す・教える」なら、画面で登録できる。
 """
 ENROLL_TEXTS = [
     "今日は朝から天気がよかったので、少し遠くの公園まで歩いてみました。",
@@ -246,18 +249,6 @@ def process(engine: Engine, rec: Recording, on_limit=lambda: None):
     return result, len(audio) / RATE, time.perf_counter() - released
 
 
-def merge_words(*texts: str) -> list[str]:
-    """用語の一覧を合わせる。同じ表記の読みは 1 行にまとめる。"""
-    words: dict[str, list[str]] = {}
-    for line in "\n".join(texts).splitlines():
-        line = line.strip()
-        if line and not line.startswith("#"):
-            name, _, readings = line.partition("=")
-            have = words.setdefault(name.strip(), [])
-            have += [r.strip() for r in readings.split(",") if r.strip() and r.strip() not in have]
-    return [f"{k}={','.join(v)}" if v else k for k, v in words.items()]
-
-
 def press_keys(keys: str) -> None:
     if wayland.active():
         return wayland.press(keys)
@@ -415,6 +406,8 @@ class Service:
         check_ready(cfg)
         self.engine = make_engine(cfg)
         self.voice_time = self.words_time = None
+        self.recent: collections.deque[str] = collections.deque(maxlen=10)  # 最近入力した文字。直して覚えさせるために、メモリーにだけ置く
+        self.using = threading.Lock()  # 録音と認識は 1 つずつ行う
         self.reload_voice()
         self.reload_words()
         self.engine.warm_up()
@@ -489,12 +482,28 @@ class Service:
 
             threading.Thread(target=winsound.Beep, args=(hz, 60), daemon=True).start()
 
+    def hear(self, done, seconds: float, on_ready) -> str:
+        """用語を教えるときの 1 回ぶん。録音し、用語の一覧を使わずに、聞こえた通りの文字を返す。"""
+        from .page import listen
+
+        if self.trigger.recording or not self.using.acquire(timeout=5):
+            raise ValueError("音声入力の途中です。終わってから、もう一度押してください")
+        try:
+            self.on_state("recording")
+            x = trim(listen(Recorder(self.cfg["microphone"], on_ready), done, seconds))
+            self.on_state("working")
+            return self.engine.write(x, words=False) if loudness(x) >= -55 else ""
+        finally:
+            self.using.release()
+            self.on_state("ready")
+
     def step(self) -> None:
         """録音が始まるのを短く待ち、始まったら 1 回ぶんを処理する。"""
         try:
             rec = self.jobs.get(timeout=0.5)  # Windows で Ctrl+C を受け取るため、短く待つ
         except queue.Empty:
             return
+        self.using.acquire()
         try:
             self.reload_voice()
             self.reload_words()
@@ -508,6 +517,7 @@ class Service:
                 self.on_nothing(f"{why}（{seconds:.1f} 秒の声、声の近さ {r.similarity:.2f}）")
             else:
                 text = " ".join(r.text.split())  # 改行を送ると、端末ではそのまま実行されてしまう
+                self.recent.append(text)
                 self.trigger.wait_super()
                 paste(text, self.cfg["paste"])
                 self.say(f"[{seconds:.1f} 秒の声、待ち {wait:.1f} 秒、声の近さ {r.similarity:.2f}]", text)
@@ -515,6 +525,7 @@ class Service:
             self.say(f"  失敗しました: {type(e).__name__}: {e}")
             self.on_nothing(f"失敗しました: {type(e).__name__}: {e}")
         finally:
+            self.using.release()
             self.on_state("recording" if self.trigger.recording else "ready")
 
 

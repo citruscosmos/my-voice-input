@@ -132,7 +132,9 @@ The recording key is F9: press **fn + F9** on a Mac keyboard, or set `key = "alt
 
 Click where the text should go, then use **F9**. A short press starts recording and the next press stops it; a long press records while held. Speak when the tray icon turns red (Windows also beeps). The icon is blue while loading, gray when ready, red while recording and yellow while transcribing. Use its menu to edit the vocabulary or settings, or to quit.
 
-Vocabulary goes one term per line as `written form=reading,reading`, for example `systemd=システムディー,システムd`. If a term keeps coming out wrong, add the wrong text itself as a reading.
+To teach it your words, choose 「用語を直す・教える」 (Fix and teach words) in the icon's menu. A page opens in your browser; it is served only inside your PC. There you can correct a recent sentence so that the mistake is learned, teach a new word by saying it three times, and turn off built-in terms that replace words you meant. Do not teach everyday words: they would then be replaced even when you really say them. The last 10 sentences are kept in memory only and are gone when you quit.
+
+You can also edit the list as a file (「用語をファイルで編集」). Vocabulary goes one term per line as `written form=reading,reading`, for example `systemd=システムディー,システムd`. If a term keeps coming out wrong, add the wrong text itself as a reading. A line with only the written form keeps that word as it is, and `-ONNX` turns off a built-in term.
 
 You can also have an AI agent build the vocabulary from your past conversations. Paste this into Claude Code or a similar agent:
 

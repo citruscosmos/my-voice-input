@@ -9,7 +9,8 @@ import time
 from pathlib import Path
 
 from . import RELEASES, mac, version, wayland
-from .app import HOME, Recorder, Service, check_ready, give_back, load_config, only_one
+from .app import BUILTIN_WORDS, HOME, Recorder, Service, check_ready, give_back, load_config, only_one
+from .page import Page
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 NAME = "VoiceInput"
@@ -171,6 +172,14 @@ def main() -> None:
     def notify(text: str, title: str) -> None:
         icon.notify(text, f"{APP_NAME}: {title}" if mac.active() else title)  # macOS では送り主の名前を変えられない
 
+    pages: list[Page] = []  # 準備ができたら 1 つ入る
+
+    def open_page() -> None:
+        if pages:
+            open_file(pages[0].url())
+        else:
+            notify("準備ができてから、もう一度選んでください", "まだ使えません")
+
     def work(icon) -> None:
         state("loading")
         try:
@@ -183,6 +192,7 @@ def main() -> None:
             time.sleep(10)
             on_screen(icon.stop)
             return
+        pages.append(Page(service, HOME / "words.txt", BUILTIN_WORDS))
         state("ready")
         log("準備ができました")
         while True:
@@ -191,7 +201,8 @@ def main() -> None:
     if mac.active():
         mac.hide_from_dock()
     icon = make_icon(icons["loading"], "音声入力: 準備中", [
-        ("用語を編集", lambda: open_file(HOME / "words.txt")),
+        ("用語を直す・教える", open_page),
+        ("用語をファイルで編集", lambda: open_file(HOME / "words.txt")),
         ("設定を編集（起動し直すと反映）", lambda: open_file(HOME / "config.toml")),
         ("記録を見る", lambda: open_file(HOME / "log.txt")),
         (f"更新の内容を見る（今の版は {version()}）", lambda: open_file(RELEASES)),

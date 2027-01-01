@@ -269,8 +269,8 @@ class Engine:
     def similarity(self, x: np.ndarray) -> float:
         return float(self.voice @ self._embed(clearest(x)))
 
-    def write(self, x: np.ndarray) -> str:
-        return self.asr.transcribe(x, mode="intended", speaker=self.focus, vocabulary=self.vocabulary)
+    def write(self, x: np.ndarray, words: bool = True) -> str:
+        return self.asr.transcribe(x, mode="intended", speaker=self.focus, vocabulary=self.vocabulary if words else None)
 
     def warm_up(self) -> None:
         """最初の 1 回だけ遅くなるのを避ける。"""
