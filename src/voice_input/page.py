@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import shutil
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,11 +15,13 @@ from pathlib import Path
 
 from . import terms
 from .engine import RATE, loudness, phrases
+from .words import KEEP
 
 HTML = Path(__file__).with_name("page.html")
 # ページから外へつなぐことを、ブラウザーにも禁じる
 POLICY = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 LISTEN_SECONDS, QUIET_SECONDS = 6, 0.7  # 1 回に聞く長さの上限と、言い終わりとみなす静かさ
+TICKET_SECONDS = 60
 QUIET_DB = -50  # これより小さい音だけなら、まだ話していない
 
 
@@ -34,6 +37,7 @@ class Page:
     def __init__(self, service, words: Path, builtin: str):
         self.service, self.words, self.builtin = service, words, builtin
         self.token = secrets.token_urlsafe(24)
+        self.tickets: dict[str, float] = {}  # 合言葉と 1 回だけ引き換える券と、その期限
         self.server: ThreadingHTTPServer | None = None
         self.editing, self.listening = threading.Lock(), threading.Event()
 
@@ -43,15 +47,27 @@ class Page:
             self.server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
             self.server.daemon_threads = True
             threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        return f"http://127.0.0.1:{self.server.server_port}/#{self.token}"  # # より後ろは、通信には載らない
+        # 開く場所は、ブラウザーの起動の引数として、同じ PC のほかの利用者にも見える。合言葉そのものは載せない
+        ticket = secrets.token_urlsafe(24)
+        self.tickets[ticket] = time.monotonic() + TICKET_SECONDS
+        return f"http://127.0.0.1:{self.server.server_port}/#{ticket}"
+
+    def enter(self, ticket: str) -> dict:
+        end = self.tickets.pop(ticket, 0)
+        return {"token": self.token} if time.monotonic() < end else {}
 
     def read(self) -> str:
         return self.words.read_text(encoding="utf-8-sig") if self.words.exists() else ""
 
     def _write(self, text: str) -> None:
-        new = self.words.with_name(self.words.name + ".new")  # 途中で止まっても、今の一覧を壊さない
+        path = Path(os.path.realpath(self.words))  # ほかの場所へのリンクなら、リンク先を書き換える
+        if path.exists() and not os.access(path, os.W_OK):
+            raise ValueError("words.txt が読み取り専用なので、登録できません")
+        new = path.with_name(path.name + ".new")  # 途中で止まっても、今の一覧を壊さない
         new.write_text(text, encoding="utf-8")
-        os.replace(new, self.words)
+        if path.exists():
+            shutil.copymode(path, new)
+        os.replace(new, path)
 
     def state(self) -> dict:
         text = self.read()
@@ -77,7 +93,8 @@ class Page:
                 text = terms.cut(self.service.hear(said, LISTEN_SECONDS, self.listening.set), str(ask.get("tail", "")))
             finally:
                 self.listening.clear()
-            return {"text": text, "usual": terms.usual(text)}
+            on = not terms.usual(text) and text not in KEEP
+            return {"text": text, "on": on, "note": terms.caution(text, on)}
         with self.editing:
             text = self.read()
             if do == "learn":
@@ -88,7 +105,10 @@ class Page:
             elif do == "remove":
                 text = terms.remove(text, str(ask["name"]))
             elif do == "turn":
-                text = terms.turn(text, str(ask["name"]), bool(ask["on"]))
+                name = str(ask["name"])
+                if not ask["on"] and any(terms.key(n) == terms.key(name) for n in terms.collect(text)):
+                    raise ValueError(f"「{name}」は、自分でも登録しています。先に「登録した用語」から消してください")
+                text = terms.turn(text, name, bool(ask["on"]))
             else:
                 raise ValueError("知らない操作です")
             self._write(text)
@@ -120,6 +140,9 @@ class Page:
             def do_POST(self):
                 size = int(self.headers.get("Content-Length") or 0)
                 token = self.headers.get("X-Token") or ""
+                if self._mine() and self.path == "/enter":  # 券は 1 回で使えなくなる
+                    got = page.enter(token)
+                    return self._send(200 if got else 403, "application/json", json.dumps(got).encode())
                 if not self._mine() or not secrets.compare_digest(token.encode(), page.token.encode()) or not 0 < size < 100_000:
                     self.close_connection = True
                     return self._send(403, "application/json", b"{}")

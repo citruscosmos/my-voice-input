@@ -495,7 +495,7 @@ class Service:
             return self.engine.write(x, words=False) if loudness(x) >= -55 else ""
         finally:
             self.using.release()
-            self.on_state("ready")
+            self.on_state("recording" if self.trigger.recording else "ready")
 
     def step(self) -> None:
         """録音が始まるのを短く待ち、始まったら 1 回ぶんを処理する。"""
