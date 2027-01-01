@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ja" translate="no">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>用語を直す・教える - my-voice-input</title>
+<style>
+:root { color-scheme: light dark; --bg: #f6f6f4; --card: #fff; --ink: #1d1d1f; --sub: #62626a; --line: #d9d9d6; --main: #1f6feb; --on: #fff; --bad: #b3261e; --rec: #d92020 }
+@media (prefers-color-scheme: dark) { :root { --bg: #17181a; --card: #212226; --ink: #ececee; --sub: #a5a5ae; --line: #3a3b41; --main: #6ea8ff; --on: #10131a; --bad: #ff9a90; --rec: #ff6b6b } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.7 system-ui, "Noto Sans CJK JP", "Hiragino Sans", "Yu Gothic UI", sans-serif }
+main { max-width: 720px; margin: 0 auto; padding: 24px 16px 96px }
+h1 { font-size: 22px; margin: 0 }
+h2 { font-size: 18px; margin: 0 0 4px }
+p { margin: 4px 0 12px }
+.sub { color: var(--sub); font-size: 14px }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin-top: 20px }
+label { display: block; font-weight: 600; margin: 12px 0 4px }
+input[type=text], textarea { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px }
+textarea { min-height: 84px; resize: vertical }
+button { font: inherit; border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 6px; padding: 6px 14px; cursor: pointer }
+button.main { background: var(--main); border-color: var(--main); color: var(--on); font-weight: 600 }
+button:disabled { opacity: .5; cursor: default }
+:focus-visible { outline: 2px solid var(--main); outline-offset: 2px }
+.recent { display: block; width: 100%; text-align: left; margin-top: 8px; overflow-wrap: anywhere }
+.recent[aria-pressed=true] { border-color: var(--main); box-shadow: inset 0 0 0 1px var(--main) }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line) }
+.row input[type=checkbox] { width: 20px; height: 20px; flex: none }
+.row input[type=text] { flex: 1 1 140px; width: auto; min-width: 0 }
+.row .note { flex-basis: 100%; margin: 0 }
+.grow { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.acts { margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center }
+.rec { color: var(--rec); font-weight: 600 }
+#pairs, #heard { margin-top: 14px }
+summary { cursor: pointer; font-weight: 600; padding: 6px 0 }
+#say { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px; text-align: center; background: var(--ink); color: var(--bg); overflow-wrap: anywhere }
+#say.bad { background: var(--bad) }
+[hidden] { display: none !important }
+</style>
+<main>
+  <h1>用語を直す・教える</h1>
+  <p class="sub">このページは、この PC の中だけで動いています。文字も声も、外には送りません。覚えた用語は、次の録音から使われます。</p>
+
+  <section>
+    <h2>間違いを直して覚えさせる</h2>
+    <p class="sub">最近入力した文字です（10 件まで。アプリを終了すると消えます）。間違いのある文を選んで、正しく直してください。入力済みの文章は変わりません。</p>
+    <div id="recent"></div>
+    <div id="fix" hidden>
+      <label for="after">正しい文</label>
+      <textarea id="after" spellcheck="false" autocomplete="off"></textarea>
+      <div class="acts"><button id="find">直した所を調べる</button></div>
+      <div id="pairs"></div>
+      <div class="acts" id="learnbox" hidden><button class="main" id="learn">選んだものを覚える</button></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>声で教える</h2>
+    <p class="sub">新しい製品名や人の名前を、使う前に登録できます。</p>
+    <label for="name">正しい表記</label>
+    <input type="text" id="name" spellcheck="false" autocomplete="off" placeholder="例: Kubernetes">
+    <label for="reading">読み（なくても構いません。書くと、より当たりやすくなります）</label>
+    <input type="text" id="reading" spellcheck="false" autocomplete="off" placeholder="例: クバネティス">
+    <div class="acts"><button id="hear">声で言う</button><span id="guide" role="status"></span></div>
+    <div id="heard"></div>
+    <div class="acts"><button class="main" id="teach">登録する</button></div>
+  </section>
+
+  <section>
+    <h2>登録した用語</h2>
+    <p class="sub">読みのない語は、その通りに聞こえたとき、ほかの用語に置き換えずにそのまま書きます。</p>
+    <div id="own"></div>
+    <details><summary>最初から入っている用語</summary>
+      <p class="sub">普通の言葉まで変わってしまうものは、チェックを外すと使わなくなります。</p>
+      <div id="builtin"></div>
+    </details>
+  </section>
+</main>
+<div id="say" role="status" hidden></div>
+<script>
+const $ = id => document.getElementById(id);
+let token = location.hash.slice(1);
+try { token ? sessionStorage.setItem("token", token) : token = sessionStorage.getItem("token") || "" } catch {}
+history.replaceState(null, "", "/");
+
+// 画面の部品を作る。文字は必ず文字として入れる（HTML として読ませない）
+function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e }
+
+let timer;
+function say(text, bad = false) {
+  clearTimeout(timer);
+  $("say").textContent = text; $("say").className = bad ? "bad" : ""; $("say").hidden = !text;
+  if (!bad) timer = setTimeout(() => $("say").hidden = true, 5000);
+}
+
+async function ask(body) {
+  let r;
+  try { r = await fetch("/api", { method: "POST", headers: { "X-Token": token }, body: JSON.stringify(body) }) }
+  catch { say("アプリにつながりません。my-voice-input が動いているかを確かめ、アイコンのメニューから開き直してください。", true); return null }
+  if (r.status === 403) { say("このページは古くなっています。アイコンのメニューから開き直してください。", true); return null }
+  const a = await r.json();
+  if (!r.ok) { say(a.error, true); return null }
+  return a;
+}
+
+let recent = [], chosen = null;
+function choose(text) {
+  chosen = text; $("fix").hidden = false; $("after").value = text; $("pairs").replaceChildren(); $("learnbox").hidden = true;
+  showRecent(); $("after").focus();
+}
+function showRecent() {
+  $("recent").replaceChildren(...recent.length
+    ? recent.map(t => { const b = el("button", { className: "recent", textContent: t, onclick: () => choose(t) }); b.setAttribute("aria-pressed", t === chosen); return b })
+    : [el("p", { textContent: "まだありません。音声入力を使ってから、このページに戻ってください。" })]);
+}
+function show(s) {
+  recent = s.recent; showRecent();
+  $("own").replaceChildren(...s.own.length ? s.own.map(w => el("div", { className: "row" },
+    el("span", { className: "grow" }, el("b", { textContent: w.name }), " ", el("span", { className: "sub", textContent: w.readings.join("、") })),
+    el("button", { textContent: "消す", ariaLabel: w.name + " を消す", onclick: () => change({ do: "remove", name: w.name }, `「${w.name}」を消しました。`) })))
+    : [el("p", { textContent: "まだありません。" })]);
+  $("builtin").replaceChildren(...s.builtin.map(w => el("label", { className: "row", style: "font-weight:normal;margin:0" },
+    el("input", { type: "checkbox", checked: w.on, onchange: e => change({ do: "turn", name: w.name, on: e.target.checked }, `「${w.name}」を${e.target.checked ? "使います" : "使わないようにしました"}。`) }),
+    el("span", { className: "grow" }, el("b", { textContent: w.name }), " ", el("span", { className: "sub", textContent: w.readings.join("、") })))));
+}
+async function change(body, done) { const s = await ask(body); if (s) { show(s); say(done) } else refresh(); return !!s }
+async function refresh() { const s = await ask({ do: "state" }); if (s) show(s) }
+
+$("find").onclick = async () => {
+  const a = await ask({ do: "suggest", before: chosen, after: $("after").value });
+  if (!a) return;
+  $("learnbox").hidden = !a.items.length;
+  $("pairs").replaceChildren(...a.items.length ? a.items.map(it => {
+    const on = el("input", { type: "checkbox", checked: it.on, ariaLabel: "覚える" });
+    const wrong = el("input", { type: "text", value: it.wrong, spellcheck: false, ariaLabel: "間違い", disabled: it.keep });
+    const right = el("input", { type: "text", value: it.right, spellcheck: false, ariaLabel: "正しい表記" });
+    const row = el("div", { className: "row" }, on, wrong, "→", right, ...it.note ? [el("p", { className: "note sub", textContent: it.note })] : []);
+    row.item = () => on.checked && { wrong: wrong.value, right: right.value, keep: it.keep };
+    return row;
+  }) : [el("p", { textContent: "直した言葉が見つかりません。上の文を直してから、もう一度押してください。" })]);
+};
+$("learn").onclick = async () => {
+  const items = [...$("pairs").children].map(r => r.item()).filter(Boolean);
+  if (!items.length) return say("覚えるものにチェックを入れてください。", true);
+  if (await change({ do: "learn", items }, "覚えました。次の録音から使います。")) { chosen = null; $("fix").hidden = true; showRecent() }
+};
+
+// 1 回目は言葉だけ、あとは文の中で言ってもらう。単独と文の中では、聞こえ方が違うため
+const PHRASES = ["", "を使います", "の話です"];
+let turn = 0;
+function guide() { $("hear").textContent = turn ? `もう一度言う（${turn} 回 済み）` : "声で言う" }
+$("hear").onclick = async () => {
+  const name = $("name").value.trim();
+  if (!name) { $("name").focus(); return say("先に、正しい表記を入れてください。", true) }
+  say("");
+  const tail = PHRASES[turn % PHRASES.length];
+  $("hear").disabled = true; $("guide").textContent = "マイクを準備しています…";
+  const heard = ask({ do: "hear", tail });
+  ask({ do: "ready" }).then(r => { if (r?.ready && $("hear").disabled) { $("guide").className = "rec"; $("guide").textContent = `● 今、「${name}${tail}」と言ってください` } });
+  const a = await heard;
+  $("hear").disabled = false; $("guide").className = ""; $("guide").textContent = "";
+  if (!a) return;
+  const text = a.text;
+  if (!text) return say("聞き取れませんでした。もう一度、はっきり言ってください。", true);
+  turn++; guide();
+  if (![...$("heard").children].some(r => r.word === text)) {
+    const same = text.replace(/\s/g, "").toLowerCase() === name.replace(/\s/g, "").toLowerCase(), odd = a.usual && !same;
+    const on = el("input", { type: "checkbox", checked: !odd });
+    const row = el("label", { className: "row", style: "font-weight:normal;margin:0" }, on, el("span", { className: "grow", textContent: `「${text}」と聞こえました` }),
+      ...odd ? [el("p", { className: "note sub", textContent: `「${text}」が普通に使う言葉なら、チェックを入れないでください。正しく「${text}」と話したときも変わります。` })] : []);
+    row.word = text; row.pick = () => on.checked && !same && text;
+    $("heard").append(row);
+  }
+  if (turn < 3) say(`あと ${3 - turn} 回言うと、より当たりやすくなります。`);
+};
+$("teach").onclick = async () => {
+  const name = $("name").value.trim(), readings = [...$("reading").value.split(/[,，、]/), ...[...$("heard").children].map(r => r.pick())].filter(Boolean);
+  if (await change({ do: "teach", name, readings }, `「${name}」を登録しました。次の録音から使います。`)) {
+    $("name").value = $("reading").value = ""; $("heard").replaceChildren(); turn = 0; guide();
+  }
+};
+addEventListener("focus", refresh);
+refresh();
+</script>
+</html>
