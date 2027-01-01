@@ -1,4 +1,5 @@
 import json
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -23,7 +24,7 @@ def site(tmp_path):
 
 
 def call(p, body, token=None, host=None):
-    address, _, secret = p.url().partition("#")
+    address, secret = p.url().partition("#")[0], p.token
     headers = {"X-Token": secret if token is None else token} | ({"Host": host} if host else {})
     r = urllib.request.Request(address + "api", json.dumps(body).encode(), headers)
     try:
@@ -35,7 +36,7 @@ def test_correcting_and_teaching_change_the_list(site):
     _, s = call(site, {"do": "suggest", "before": Ear.recent[0], "after": "Ulanziのキーを押します。"})
     assert [(i["wrong"], i["right"], i["on"]) for i in s["items"]] == [("ブランジ", "Ulanzi", True)]
     assert call(site, {"do": "learn", "items": s["items"]})[1]["own"] == [{"name": "Ulanzi", "readings": ["ブランジ"]}]
-    assert call(site, {"do": "hear", "tail": "を使います"})[1] == {"text": "ブランジ", "usual": False}
+    assert call(site, {"do": "hear", "tail": "を使います"})[1] == {"text": "ブランジ", "on": True, "note": "普通に使う言葉なら、チェックを外してください"}
     call(site, {"do": "teach", "name": "Ulanzi", "readings": ["ウランジ"]})
     assert site.words.read_text(encoding="utf-8") == "Ulanzi=ブランジ,ウランジ\n"
     _, s = call(site, {"do": "turn", "name": "ONNX", "on": False})
@@ -74,3 +75,34 @@ def test_listening_ends_after_the_voice():
 def test_teaching_waits_while_dictating():
     s = object.__new__(app.Service); s.trigger, s.using = K(recording=True), threading.Lock()
     with pytest.raises(ValueError, match="途中"): s.hear(page.said, 1, lambda: None)
+
+
+def test_the_opened_address_works_only_once(site):
+    address, _, ticket = site.url().partition("#")
+    def enter():
+        try:
+            with urllib.request.urlopen(urllib.request.Request(address + "enter", b"", {"X-Token": ticket})) as f: return json.load(f)
+        except urllib.error.HTTPError as e: return e.code
+    assert site.token not in address + ticket and call(site, {"do": "state"}, token=ticket)[0] == 403
+    assert enter() == {"token": site.token} and enter() == 403
+
+
+def test_own_term_is_not_silently_left_on(site):
+    call(site, {"do": "teach", "name": "GitHub", "readings": ["ギッハブ"]})
+    status, a = call(site, {"do": "turn", "name": "GitHub", "on": False})
+    assert status == 400 and "登録した用語" in a["error"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="リンクを作るのに管理者の許可が要る")
+def test_linked_list_is_updated_in_place(site, tmp_path):
+    real = tmp_path / "dotfiles.txt"; real.write_text("A=あ\n", encoding="utf-8"); real.chmod(0o600); site.words.symlink_to(real)
+    call(site, {"do": "teach", "name": "B", "readings": ["い"]})
+    assert site.words.is_symlink() and real.read_text(encoding="utf-8") == "A=あ\nB=い\n" and real.stat().st_mode & 0o777 == 0o600
+
+
+def test_icon_stays_red_when_dictation_starts_while_teaching(monkeypatch):
+    s, log = object.__new__(app.Service), []
+    s.trigger, s.using, s.cfg, s.on_state = K(recording=False), threading.Lock(), {"microphone": ""}, log.append
+    def listen(*_): s.trigger.recording = True; return np.zeros(app.RATE, "float32")
+    monkeypatch.setattr(page, "listen", listen)
+    assert s.hear(page.said, 1, lambda: None) == "" and log[-1] == "recording"

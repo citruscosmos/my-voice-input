@@ -20,7 +20,7 @@ def test_word_registered_by_itself_is_not_a_reading_of_another_term():
 def test_adding_keeps_other_lines_and_joins_readings():
     text = "# メモ\nA=あ\n\nKubernetes=クバネティス\n"
     text = terms.add(text, "kubernetes", ["クバネキス", "クバネティス"])
-    assert text == "# メモ\nA=あ\n\nKubernetes=クバネティス,クバネキス\n"
+    assert text == "# メモ\nA=あ\n\nkubernetes=クバネティス,クバネキス\n"  # 表記は、あとから書いたものにする
     assert terms.add("-A\n", "A", ["い"]) == "A=い\n"
     assert terms.remove(text, "KUBERNETES") == "# メモ\nA=あ\n\n"
 
@@ -52,6 +52,8 @@ def test_usual_words_are_not_learned_by_default():
     s = lambda a, b: [(x["on"], x["keep"]) for x in terms.suggest(a, b, terms.collect(BUILTIN_WORDS))]
     assert s("詐欺を進めて", "作業を進めて") == [(False, False)]
     assert s("善に書く", "Zennに書く") == [(False, False)] and s("トイレで作る", "Tauriで作る") == [(False, False)]
+    assert s("システムの状況", "システムdの状況") == [(False, False)] and s("コーデックを選ぶ", "Codexを選ぶ") == [(False, False)]
+    assert terms.suggest("モーションを開く", "Notionを開く", {})[0]["note"]  # すすめるときも、普通の言葉かもしれなければ注意を出す
     assert s("ファストapiで書く", "FastAPIで書く") == [(True, False)]
     assert s("Qwenさんに連絡", "グエンさんに連絡") == [(True, True)]
 
@@ -61,3 +63,10 @@ def test_learning_a_correction():
     words = terms.collect(BUILTIN_WORDS, terms.learn("", item, BUILTIN_WORDS))
     assert "グエン" in words and "グエン" not in words["Qwen"]
     assert terms.learn("", {"wrong": "github", "right": "Github"}) == "Github\n"
+
+
+def test_full_width_marks_and_letter_case_mean_the_same_term():
+    text = "Kubernetes＝クバネティス、クーベ\n-v＝ブイ\n"
+    assert terms.collect(text) == {"Kubernetes": ["クバネティス", "クーベ"], "-v": ["ブイ"]}
+    assert terms.add(text, "Kubernetes", ["クバネキス"]).startswith("Kubernetes=クバネティス,クーベ,クバネキス\n")
+    assert terms.collect("GitHub=ギットハブ", "github=ギフハブ") == {"github": ["ギットハブ", "ギフハブ"]}

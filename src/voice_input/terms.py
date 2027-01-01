@@ -8,9 +8,12 @@ from __future__ import annotations
 import difflib
 import re
 
+from .words import KEEP
+
 _TOKEN = re.compile(r"[ァ-ヴーA-Za-z0-9]+(?:[.+#_/-][A-Za-z0-9]+)*[+#]*|[一-龥々]+|\s+|.", re.S)
 # 教えるときに、言葉のあとに続けて言う文（page.html の PHRASES と同じ）と、その聞こえ方
 TAILS = {"": "", "を使います": r"[をお]?(使い|つかい)ます$", "の話です": r"の?(話|はなし)です$"}
+KANA = re.compile(r"[ァ-ヴー]+")
 _MARKS = " 　\t\r\n、。？！?!"
 
 
@@ -20,12 +23,13 @@ def key(name: str) -> str:
 
 
 def _split(line: str) -> tuple[str, list[str]]:
-    name, _, readings = line.strip().partition("=")
-    return name.strip(), [r.strip() for r in readings.split(",") if r.strip()]
+    """表記と読み。認識のコードと同じく、全角の「＝」「，」「、」でも分ける。"""
+    name, *rest = re.split(r"[=＝]", line.strip(), maxsplit=1)
+    return name.strip(), [r.strip() for r in re.split(r"[,，、]", rest[0] if rest else "") if r.strip()]
 
 
 def _is_off(line: str) -> bool:
-    return line.strip().startswith("-") and "=" not in line
+    return line.strip().startswith("-") and not re.search(r"[=＝]", line)
 
 
 def _entries(text: str) -> list[str]:
@@ -33,19 +37,17 @@ def _entries(text: str) -> list[str]:
 
 
 def collect(*texts: str) -> dict[str, list[str]]:
-    """一覧を合わせた（表記 → 読み）。同じ表記の読みは 1 つにまとめる。"""
-    words: dict[str, list[str]] = {}
+    """一覧を合わせた（表記 → 読み）。同じ語の読みは 1 つにまとめ、表記はあとに書いたもの（自分の一覧）にする。"""
+    found: dict[str, tuple[str, list[str]]] = {}
     for line in _entries("\n".join(texts)):
         if _is_off(line):
-            for name in [n for n in words if key(n) == key(line[1:])]:
-                del words[name]
+            found.pop(key(line[1:]), None)
             continue
         name, readings = _split(line)
-        have = words.setdefault(name, [])
-        have += [r for r in dict.fromkeys(readings) if r not in have]
+        have = found.get(key(name), (name, []))[1]
+        found[key(name)] = name, have + [r for r in dict.fromkeys(readings) if r not in have]
     # それ自体が登録されている言葉は、ほかの用語の読みにしない（「グエン」を登録したら、Qwen に変えない）
-    names = {key(n) for n in words}
-    return {n: [r for r in rs if key(r) == key(n) or key(r) not in names] for n, rs in words.items()}
+    return {n: [r for r in rs if key(r) == k or key(r) not in found] for k, (n, rs) in found.items()}
 
 
 def merge_words(*texts: str) -> list[str]:
@@ -88,9 +90,9 @@ def add(text: str, name: str, readings: list[str], builtin: str = "") -> str:
     lines = _without(text, name, off=True)
     for i, line in enumerate(lines):
         if line.strip() and not line.strip().startswith("#") and key(_split(line)[0]) == key(name):
-            old, have = _split(line)
+            have = _split(line)[1]
             have += [r for r in readings if r not in have]
-            lines[i] = f"{old}={','.join(have)}" if have else old
+            lines[i] = f"{name}={','.join(have)}" if have else name
             return _text(lines)
     return _text([*lines, f"{name}={','.join(readings)}" if readings else name])
 
@@ -109,6 +111,13 @@ def turn(text: str, name: str, on: bool) -> str:
 def usual(word: str) -> bool:
     """普通に使う言葉かもしれないか。漢字とひらがなだけの言葉と、短いカタカナの言葉。"""
     return len(word) < 3 or not re.search(r"[A-Za-z]|[ァ-ヴー]{4}|[ァ-ヴー][一-龥]|[一-龥][ァ-ヴー]", word)
+
+
+def caution(word: str, on: bool) -> str:
+    """普通に使う言葉かもしれないときの注意。on は、最初からチェックを入れて見せるか。"""
+    if on:
+        return "普通に使う言葉なら、チェックを外してください" if KANA.fullmatch(word) else ""
+    return f"普通に使う言葉かもしれません。覚えると、正しく「{word}」と話したときも変わります"
 
 
 def cut(text: str, tail: str) -> str:
@@ -142,10 +151,10 @@ def suggest(before: str, after: str, words: dict[str, list[str]]) -> list[dict]:
             on, note = True, f"「{right}」が「{wrong}」に置き換わらないようにします"
         elif len(wrong) > 20 or len(right) > 40:
             on, note = False, "直した範囲が長いので、言葉だけに縮めてください"
-        elif usual(wrong):
-            on, note = False, f"「{wrong}」が普通に使う言葉なら、覚えないでください。正しく「{wrong}」と話したときも変わります"
         else:
-            on, note = True, ""
+            # 言葉を足しただけの直し（システム → システムd）は、元の言葉が普通に使う言葉のことが多い
+            on = not usual(wrong) and wrong not in KEEP and (key(wrong) == key(right) or key(wrong) not in key(right))
+            note = caution(wrong, on)
         out.append({"wrong": wrong, "right": right, "keep": keep, "on": on, "note": note})
     return out
 
