@@ -32,7 +32,7 @@ HOME = Path(os.environ.get("VOICE_INPUT_HOME") or Path.home() / ".voice-input")
 DEFAULT_CONFIG = """\
 # 録音のキー。名前は「voice-input keys」で調べる。
 # 短く押すと録音を始め、もう一度押すと終わる。長く押すと、押している間だけ録音する。
-key = "f9"
+key = "f8"
 # Ulanzi デバイスモード（Linux だけ）。true にすると、上の key に加えて、AU05 の音声キーが送る Super+H でも録音する。
 ulanzi = false
 # 録音の始めと終わりに音を鳴らす（Windows）。
