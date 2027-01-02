@@ -124,13 +124,13 @@ voice-input-tray           # start now, in the menu bar
 
 macOS then asks for two permissions for `my-voice-input`: **Accessibility** (to receive the recording key and paste the text; turn it on in System Settings → Privacy & Security) and **Microphone**.
 
-The recording key is F9: press **fn + F9** on a Mac keyboard, or set `key = "alt_r"` (right Option) in `~/.voice-input/config.toml`.
+The recording key is F8: press **fn + F8** on a Mac keyboard, or set `key = "alt_r"` (right Option) in `~/.voice-input/config.toml`.
 
 **Update** as on Linux. **Uninstall** as on Linux, and also delete `~/Applications/my-voice-input.app`.
 
 ## 🎤 Use
 
-Click where the text should go, then use **F9**. A short press starts recording and the next press stops it; a long press records while held. Speak when the tray icon turns red (Windows also beeps). The icon is blue while loading, gray when ready, red while recording and yellow while transcribing. Use its menu to edit the vocabulary or settings, or to quit.
+Click where the text should go, then use **F8**. A short press starts recording and the next press stops it; a long press records while held. Speak when the tray icon turns red (Windows also beeps). The icon is blue while loading, gray when ready, red while recording and yellow while transcribing. Use its menu to edit the vocabulary or settings, or to quit.
 
 To teach it your words, choose 「用語を直す・教える」 (Fix and teach words) in the icon's menu. A page opens in your browser; it is served only inside your PC. There you can correct a recent sentence so that the mistake is learned, teach a new word by saying it three times, and turn off built-in terms that replace words you meant. Do not teach everyday words: they would then be replaced even when you really say them. The last 10 sentences are kept in memory only and are gone when you quit.
 
@@ -162,8 +162,8 @@ The [changelog](CHANGELOG.md) and the [releases](https://github.com/citruscosmos
 The AU05 lets you press a key and talk. With this app, only your own voice gets in, one voice key does both short presses (start / stop) and long presses (record while held), and you are notified if no sound arrives for five seconds.
 
 - **Microphone:** find its name with `voice-input mics` and put part of it in `microphone`, or leave it empty if the AU05 is your default microphone.
-- **Windows:** assign F9 to the voice key in Ulanzi Studio. If F9 is taken, set another `key` in the settings and assign the same key in Ulanzi Studio.
-- **Linux:** my AU05 sends `Super+H` there, which makes GNOME minimize the window. Turn on **Ulanzi device mode** by setting `ulanzi = true` in `~/.voice-input/config.toml` (add the line if it is missing). The voice key then records, and `key` (F9) keeps working too. While the app runs, `Super+H` does not minimize windows; it is given back on exit.
+- **Windows:** assign F8 to the voice key in Ulanzi Studio (if you installed 0.10.0 or earlier, also change `key` from `"f9"` to `"f8"` in the settings and restart the app). If F8 is taken, set another `key` in the settings and assign the same key in Ulanzi Studio.
+- **Linux:** my AU05 sends `Super+H` there, which makes GNOME minimize the window. Turn on **Ulanzi device mode** by setting `ulanzi = true` in `~/.voice-input/config.toml` (add the line if it is missing). The voice key then records, and `key` (F8) keeps working too. While the app runs, `Super+H` does not minimize windows; it is given back on exit.
 
 ## 🔐 Privacy
 

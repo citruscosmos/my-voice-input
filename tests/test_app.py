@@ -57,7 +57,7 @@ def test_key_names():
 
 def test_config_is_created_and_user_values_win(tmp_path, monkeypatch):
     monkeypatch.setattr(app, "HOME", tmp_path / "h")
-    assert app.load_config()["key"] == "f9"
+    assert app.load_config()["key"] == "f8"
     (tmp_path / "h/config.toml").write_text('key = "f13"\n', encoding="utf-8")
     c = app.load_config()
     assert c["key"] == "f13" and c["threshold"] == 0.60
